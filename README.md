@@ -34,6 +34,8 @@
 
 ## Usage & Deployment
 
+**[Check which manager is installed](./docs/docker-deployment.md#先确认用的是哪套管理工具) before updating.** Both versions use `subboost update`. The upstream manager follows the official release manifest by default.
+
 - [Docker deployment for this fork](./docs/docker-deployment.md) (Chinese) · [Fork CLI](./docs/docker-deployment.md#使用-fork-管理命令), offline updates, GHCR, backup and restore
 - Online entry: [No deployment required - direct access to the public service](https://subboost.org)
 - Deployment docs: [One-click deployment - pulls an image to build, faster with lower requirements](https://docs.subboost.org/deploy/one-click)

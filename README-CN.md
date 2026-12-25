@@ -34,6 +34,8 @@
 
 ## 使用和部署
 
+**更新前请先[确认管理脚本](./docs/docker-deployment.md#先确认用的是哪套管理工具)。** 官方版和本 fork 都使用 `subboost update`，官方脚本默认会按官方发布清单更新。
+
 - [本分支 Docker 部署指南](./docs/docker-deployment.md) · [fork 管理命令](./docs/docker-deployment.md#使用-fork-管理命令)、离线更新、GHCR 镜像、备份与恢复
 - 在线入口：[无需部署 - 直接使用的公益服务](https://subboost.org)
 - 部署文档：[一键部署 - 拉取镜像构建，速度快配置要求低](https://docs.subboost.org/deploy/one-click)

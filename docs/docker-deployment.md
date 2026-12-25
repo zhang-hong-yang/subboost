@@ -6,6 +6,35 @@
 
 **已有 `subboost-preview` 容器和 `.env.docker-preview` 的环境，直接看[更新已有预览](#更新已有预览)。** 首次初始化适用于空项目。更换项目名会切到另一套数据卷，重新生成加密密钥会导致原订阅无法解密。
 
+## 先确认用的是哪套管理工具
+
+**两套工具都叫 `subboost`。执行 `subboost update` 时，当前命令指向的脚本决定了更新来源。** 官方安装器默认使用官方发布清单。只改 `.env` 里的 `SUBBOOST_IMAGE` 仍可能在下次更新时切回官方版。
+
+| 核对项 | [官方管理脚本](../local/scripts/subboost.sh) | [本 fork 管理脚本](../scripts/subboost.sh) |
+| --- | --- | --- |
+| 在线更新 | 默认读取官方 `release.json`，按清单更新镜像、Compose 和管理脚本 | 从当前 fork 的 GHCR 拉取 `latest`，成功后固定到 `sha-<完整提交号>` |
+| 离线更新 | `update` 不提供镜像包导入 | `subboost update /路径/镜像.tar.gz` |
+| 主机上的文件 | 发布清单可以替换 Compose 和管理脚本 | 保留 Compose、网桥和管理脚本。脚本有改动时需单独同步 |
+
+在每台服务器上分别运行以下只读检查。若命令尚未安装，先看[如何安装 fork 管理命令](#使用-fork-管理命令)。
+
+```bash
+type -a subboost
+if path=$(type -P subboost); then realpath -- "$path"; fi
+```
+
+按下文的软链接方式安装后，路径应指向 fork 部署目录里的 `scripts/subboost.sh`。运行 `subboost status` 时，首行会显示 `SubBoost Fork` 和部署目录。若发现同名别名、官方脚本或目录不符，先不要运行更新。在 fork 部署目录里可直接用 `./scripts/subboost.sh doctor` 核对服务，或把命令单独命名为 `subboost-fork`。
+
+确认使用 fork 管理脚本后，日常在线升级只需运行以下命令。即使上次从 WSL 离线包安装，也可以直接转为在线更新。
+
+```bash
+subboost update
+subboost doctor
+subboost status
+```
+
+GitHub Actions 发布新镜像和 `docker pull` 下载镜像都不会替换运行中的容器。用 `subboost status` 查看实际运行的镜像，避免把仓库中的 `latest` 当成已部署版本。
+
 ## 首次从源码启动
 
 ```bash
@@ -37,7 +66,7 @@ docker compose version
 
 [CI 工作流](../.github/workflows/ci.yml)在 GitHub fork 的 `main` 收到推送或手动运行 CI 时，先执行现有检查，再发布 Linux AMD64 和 ARM64 镜像。拉取请求只运行检查。首次使用时在 fork 的 Actions 页面启用工作流，确认仓库允许写入 Packages。发布作业使用 GitHub 提供的令牌。
 
-镜像名为小写的 `ghcr.io/<账户>/<仓库>`，标签为 `latest` 和 `sha-<完整提交 SHA>`。确认 CI 中的 `publish-fork-image` 成功后再拉取。服务器需要本仓库的 `scripts/docker-*.sh`、`scripts/subboost.sh` 和 `local/docker-compose.image.yml`，保持目录结构即可。新部署可以直接指定仓库生成 GHCR 配置。已有部署保留环境文件和密钥，直接使用 `subboost update`。
+镜像名为小写的 `ghcr.io/<账户>/<仓库>`，标签为 `latest` 和 `sha-<完整提交 SHA>`。确认 CI 中的 `publish-fork-image` 成功后再拉取。服务器需要本仓库的 `scripts/docker-*.sh`、`scripts/subboost.sh` 和 `local/docker-compose.image.yml`，保持目录结构即可。新部署可以直接指定仓库生成 GHCR 配置。已有部署请保留环境文件和密钥，先[确认管理工具](#先确认用的是哪套管理工具)再更新。
 
 ```bash
 # 仅在新部署中运行。使用其他 fork 时替换账户和仓库名
@@ -82,7 +111,7 @@ subboost
 | `subboost update` | 只从当前 fork 的 GHCR 拉取 `latest`，验证后使用提交标签 |
 | `subboost update 文件路径` | 从可信的 Docker 离线包更新应用，无需 GHCR |
 
-管理脚本默认从运行镜像的 `org.opencontainers.image.source` 读取 GitHub 仓库名。如果本地构建的镜像没有来源标签，或 GitHub 账户改名，请在部署环境文件中写入 `SUBBOOST_FORK=账户/仓库`。保持 `SUBBOOST_IMAGE=镜像名:标签` 独占一行且不加引号。管理命令忽略终端中的 `SUBBOOST_IMAGE`，拒绝使用上游官方仓库作为更新源。镜像更新保留原有 Compose 文件、网桥与管理脚本。原版安装器和网页的官方更新通道不用于 fork 更新。
+管理脚本默认从运行镜像的 `org.opencontainers.image.source` 读取 GitHub 仓库名。如果本地构建的镜像没有来源标签，或 GitHub 账户改名，请在部署环境文件中写入 `SUBBOOST_FORK=账户/仓库`。保持 `SUBBOOST_IMAGE=镜像名:标签` 独占一行且不加引号。管理命令忽略终端中的 `SUBBOOST_IMAGE`，拒绝使用上游官方仓库作为更新源。请勿通过网页的官方更新通道升级 fork。
 
 ### 从 WSL 导出并在服务器更新
 
@@ -99,7 +128,9 @@ subboost update /路径/镜像.tar.gz
 subboost doctor
 ```
 
-更新先核对仓库、提交号和平台，镜像未变时跳过重启。通过备份校验后才会暂停定时任务并切换应用，期间会短暂中断访问。新应用就绪后才写入新的镜像名。若启动失败且 Prisma 迁移记录保持不变，会尝试恢复旧镜像。若迁移记录变化或无法读取，会停下应用和定时任务并保留数据库，请先查阅日志并按下文恢复到独立项目，避免直接启动旧版写入新库。
+### 在线和离线更新失败时如何处理
+
+两种更新都会核对仓库、提交号和平台。镜像 ID 相同时跳过重启。即使提交号相同，重新构建的镜像 ID 也可能不同。通过备份校验后才会暂停定时任务并切换应用，期间会短暂中断访问。新应用就绪后才写入新的镜像名。若启动失败且 Prisma 迁移记录保持不变，会尝试恢复旧镜像。若迁移记录变化或无法读取，会停下应用和定时任务并保留数据库，请先查阅日志并按下文恢复到独立项目，避免直接启动旧版写入新库。
 
 ### 直接运行 Docker Compose
 
@@ -113,6 +144,8 @@ docker compose -p subboost-fork --env-file .env.docker -f local/docker-compose.i
 
 ## 更新与日常操作
 
+使用 fork 管理命令时，`subboost update` 已包含备份步骤。以下步骤适用于直接使用底层脚本的部署。
+
 在同一个项目、同一份环境文件下操作。更新前备份数据库和密钥，确认命令成功后再继续。升级可能执行数据库迁移。
 
 ```bash
@@ -125,7 +158,7 @@ docker compose -p subboost-fork --env-file .env.docker -f local/docker-compose.i
 git pull --ff-only && ./scripts/docker-build.sh && ./scripts/docker-deploy.sh up
 ```
 
-**GHCR 部署**确认环境文件中的镜像标签，执行 `./scripts/docker-deploy.sh pull`。只调整环境参数时执行 `./scripts/docker-deploy.sh up`。
+**GHCR 部署**执行 `./scripts/docker-deploy.sh pull` 只会拉取环境文件中指定的标签。若已固定到 `sha-…`，这条命令会继续部署该版本。要获取最新版本，请用 fork 的 `subboost update`。只调整环境参数时执行 `./scripts/docker-deploy.sh up`。
 
 [Compose 入口](../scripts/docker-compose.sh)自动选择与部署一致的项目和环境文件。下列命令分别用于查看状态、查看日志、核对配置和检查默认端口。
 
