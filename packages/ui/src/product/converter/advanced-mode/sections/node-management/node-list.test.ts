@@ -11,6 +11,7 @@ vi.mock("lucide-react", () => ({
   Check: () => React.createElement("span", null, "Check"),
   ChevronDown: () => React.createElement("span", null, "ChevronDown"),
   ChevronUp: () => React.createElement("span", null, "ChevronUp"),
+  FileCode2: () => React.createElement("span", null, "FileCode2"),
   GripVertical: () => React.createElement("span", null, "GripVertical"),
   Pencil: () => React.createElement("span", null, "Pencil"),
   RotateCcw: () => React.createElement("span", null, "RotateCcw"),
@@ -173,7 +174,7 @@ describe("NodeManagementNodeList", () => {
   it("selects a node from its badge or row background without intercepting other controls", () => {
     const onSelectNode = vi.fn();
     const selectedRow = { current: null };
-    const props = makeProps({ onSelectNode, selectedNode: beta.name, selectedRow });
+    const props = makeProps({ onSelectNode, selectedNode: beta.name, selectedRow, yamlAvailable: true });
     const tree = renderTree(props);
     const rows = collectElements(tree, (element) => !!element.props.onClickCapture);
     expect(rows).toHaveLength(2);
@@ -188,6 +189,12 @@ describe("NodeManagementNodeList", () => {
     expect(onSelectNode).toHaveBeenLastCalledWith(beta.name);
     rows[0].props.onClickCapture({ target: { closest: () => select } });
     expect(onSelectNode).toHaveBeenCalledTimes(2);
+    const yaml = collectElements(tree, el => el.props.label === `查看节点 YAML ${alpha.name}`)[0];
+    expect(yaml.props.disabled).toBe(false);
+    yaml.props.onClick();
+    expect(onSelectNode).toHaveBeenLastCalledWith(alpha.name, "yaml");
+    const unavailable = renderTree({ ...props, yamlAvailable: false });
+    expect(collectElements(unavailable, el => el.props.label === `查看节点 YAML ${alpha.name}`)[0].props.disabled).toBe(true);
     expect(props.onInspect).not.toHaveBeenCalled();
     expect(props.setNodeOrder).not.toHaveBeenCalled();
     expect(props.removeNode).not.toHaveBeenCalled();

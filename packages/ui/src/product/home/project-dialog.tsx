@@ -51,16 +51,25 @@ function Changes({ changes, warnings }: ReturnType<typeof previewProject>) {
   );
 }
 
-function ProjectForm({ close }: { close: () => void }) {
+export function ProjectDialog({ close, trigger }: {
+  close: () => void;
+  trigger: React.RefObject<HTMLButtonElement | null>;
+}) {
   const state = useConfigStore();
   const [importing, setImporting] = React.useState(false);
   const [selected, setSelected] = React.useState<Section[]>(defaults);
   const [file, setFile] = React.useState<Project>();
   const [error, setError] = React.useState("");
+  const [decisions, setDecisions] = React.useState<Map<string, boolean>>();
+  const [search, setSearch] = React.useState("");
+  const [limit, setLimit] = React.useState(40);
   const request = React.useRef(0);
 
   function reset(mode: boolean) {
     request.current++;
+    setDecisions(undefined);
+    setSearch("");
+    setLimit(40);
     setImporting(mode);
     setFile(undefined);
     setError("");
@@ -82,13 +91,15 @@ function ProjectForm({ close }: { close: () => void }) {
   const result = React.useMemo(() => {
     if (!file || !selected.length) return;
     try {
-      return { preview: previewProject(state, file, selected) };
+      return { preview: previewProject(state, file, selected, decisions) };
     } catch (e) {
       return { error: (e as Error).message };
     }
-  }, [file, selected, state]);
+  }, [file, selected, state, decisions]);
   const preview = result?.preview;
   const changed = preview?.changes.some(row => row.added.length || row.modified.length || row.removed.length);
+  const mergeRows = preview?.choices ?? [];
+  const matching = mergeRows.filter(row => (sectionNames[row.section] + row.name).toLowerCase().includes(search.trim().toLowerCase()));
   const sensitive = selected.includes("nodes") || selected.includes("sources");
   const busy = state.isLoading || state.sources.some(source => source.parsing);
   function submit() {
@@ -107,62 +118,90 @@ function ProjectForm({ close }: { close: () => void }) {
     close();
   }
   return (
-    <DialogContent className="flex flex-col overflow-hidden sm:max-w-2xl">
-      <DialogHeader>
-        <DialogTitle>配置迁移</DialogTitle>
-        <DialogDescription>项目 JSON 可在 SubBoost 中继续编辑。给客户端使用的 YAML 请点「下载配置」。</DialogDescription>
-      </DialogHeader>
-      <div className="flex gap-2">
-        {[false, true].map(mode => <Button key={String(mode)} size="sm" variant={mode === importing ? "default" : "outline"}
-          aria-pressed={mode === importing} onClick={() => { if (mode !== importing) reset(mode); }}>{mode ? "导入项目" : "导出项目"}</Button>)}
-      </div>
-      <DialogBody className="space-y-3 overscroll-contain">
-        {importing && <label className="block text-sm">选择项目文件
-          <input type="file" accept=".json,application/json" className="mt-2 block w-full min-w-0 cursor-pointer rounded-lg border border-dashed border-ink/20 p-3 text-xs file:mr-3 file:cursor-pointer file:text-indigo-400"
-            onChange={e => { const next = e.target.files?.[0]; if (next) void chooseFile(next); }} />
-        </label>}
-        {(!importing || file) && <div className="grid gap-2 sm:grid-cols-2">
-          {sections.filter(key => !file || file[key]).map(key => {
-            const checked = selected.includes(key);
-            return <label key={key} className="flex cursor-pointer items-start gap-2 rounded-lg border border-ink/10 p-3 has-checked:border-indigo-400/50 has-checked:bg-indigo-500/5">
-              <input type="checkbox" aria-label={sectionNames[key]} checked={checked} className="mt-1 size-4 shrink-0 accent-indigo-500"
-                onChange={() => {
-                  setError("");
-                  setSelected(checked ? selected.filter(k => k !== key) : [...selected, key]);
-                }} />
-              <span className="text-sm font-medium">{sectionNames[key]}
-                <span className="mt-1 block text-xs font-normal text-fg-60">{hints[key]}</span>
-              </span>
-            </label>;
-          })}
-        </div>}
-        <p className="text-xs leading-5 text-fg-65">
-          {importing ? "仅替换勾选的分区，未勾选的保留。展开差异查看明细，确认前不会修改草稿。" :
-            "默认不含节点和订阅源。组内节点名称和来源 ID 会保留，分享前请检查规则和 DNS 地址。"}
-          {selected.some(key => key === "dns" || key === "base") && " 基础与 DNS 按字段迁移，注释和格式可能变化。本机密钥、认证和手写监听器不迁移。"}
-        </p>
-        {sensitive && <p className="text-xs leading-5 text-amber-500">所选内容可能包含明文密钥或订阅链接，请勿公开分享。节点和订阅源分开迁移时请核对来源关联。{selected.includes("nodes") && "导入节点会清空节点回收站。"}</p>}
-        {(error || result?.error) && <p role="alert" className="break-all text-sm text-rose-400">{error || result?.error}</p>}
-        {busy && <p role="status" className="text-xs text-fg-60">请等待订阅源解析完成。</p>}
-        {preview && <Changes {...preview} />}
-      </DialogBody>
-      <DialogFooter className="flex-row flex-wrap items-center justify-end">
-        <span className="mr-auto text-xs text-fg-60">{preview && !changed ? "与当前配置一致" : `已选 ${selected.length} 项`}</span>
-        <Button variant="outline" onClick={close}>取消</Button>
-        <Button disabled={!selected.length || busy || (importing && !changed)} onClick={submit}>
-          {importing ? "确认替换并应用" : "导出 JSON"}
-        </Button>
-      </DialogFooter>
-    </DialogContent>
-  );
-}
-
-export function ProjectDialog({ disabled }: { disabled: boolean }) {
-  const [open, setOpen] = React.useState(false);
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <Button className="h-10" variant="outline" disabled={disabled} onClick={() => setOpen(true)}>配置迁移</Button>
-      {open && <ProjectForm close={() => setOpen(false)} />}
+    <Dialog open onOpenChange={close}>
+      <DialogContent
+        className="flex flex-col overflow-hidden sm:max-w-2xl"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          trigger.current?.focus();
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>配置迁移</DialogTitle>
+          <DialogDescription>项目 JSON 可在 SubBoost 中继续编辑。给客户端使用的 YAML 请点「下载 YAML」。</DialogDescription>
+        </DialogHeader>
+        <div className="flex gap-2">
+          {[false, true].map(mode => <Button key={String(mode)} size="sm" variant={mode === importing ? "default" : "outline"}
+            aria-pressed={mode === importing} onClick={() => { if (mode !== importing) reset(mode); }}>{mode ? "导入项目" : "导出项目"}</Button>)}
+        </div>
+        <DialogBody className="space-y-3 overscroll-contain">
+          {importing && <label className="block text-sm">选择项目文件
+            <input type="file" accept=".json,application/json" className="mt-2 block w-full min-w-0 cursor-pointer rounded-lg border border-dashed border-ink/20 p-3 text-xs file:mr-3 file:cursor-pointer file:text-indigo-400"
+              onChange={e => { const next = e.target.files?.[0]; if (next) void chooseFile(next); }} />
+          </label>}
+          {file && <div role="group" aria-label="导入方式" className="flex flex-wrap items-center gap-2">
+            <span className="mr-1 text-sm">导入方式</span>
+            <Button size="sm" variant={decisions ? "outline" : "default"} aria-pressed={!decisions}
+              onClick={() => { setDecisions(undefined); setSearch(""); setLimit(40); }}>整区替换</Button>
+            <Button size="sm" variant={decisions ? "default" : "outline"} aria-pressed={!!decisions}
+              onClick={() => setDecisions(decisions ?? new Map())}>逐项合并</Button>
+          </div>}
+          {(!importing || file) && <div className="grid gap-2 sm:grid-cols-2">
+            {sections.filter(key => !file || file[key]).map(key => {
+              const checked = selected.includes(key);
+              return <label key={key} className="flex cursor-pointer items-start gap-2 rounded-lg border border-ink/10 p-3 has-checked:border-indigo-400/50 has-checked:bg-indigo-500/5">
+                <input type="checkbox" aria-label={sectionNames[key]} checked={checked} className="mt-1 size-4 shrink-0 accent-indigo-500"
+                  onChange={() => {
+                    setError("");
+                    setSelected(checked ? selected.filter(k => k !== key) : [...selected, key]);
+                  }} />
+                <span className="text-sm font-medium">{sectionNames[key]}
+                  <span className="mt-1 block text-xs font-normal text-fg-60">{hints[key]}</span>
+                </span>
+              </label>;
+            })}
+          </div>}
+          <p className="text-xs leading-5 text-fg-65">
+            {decisions ? "保留本地组序和规则优先级。勾选的条目使用文件版本，未勾选的保留本地版本。仅本地存在的条目不会删除。" :
+              importing ? "仅替换勾选的分区，未勾选的保留。展开差异查看明细，确认前不会修改草稿。" :
+              "默认不含节点和订阅源。组内节点名称和来源 ID 会保留，分享前请检查规则和 DNS 地址。"}
+            {selected.some(key => key === "dns" || key === "base") && " 基础与 DNS 按字段迁移，注释和格式可能变化。本机密钥、认证和手写监听器不迁移。"}
+          </p>
+          {sensitive && <p className="text-xs leading-5 text-amber-500">所选内容可能包含明文密钥或订阅链接，请勿公开分享。节点和订阅源分开迁移时请核对来源关联。{importing && !decisions && selected.includes("nodes") && "导入节点会清空节点回收站。"}</p>}
+          {(error || result?.error) && <p role="alert" className="break-all text-sm text-rose-400">{error || result?.error}</p>}
+          {busy && <p role="status" className="text-xs text-fg-60">请等待订阅源解析完成。</p>}
+          {decisions && mergeRows.length > 0 && <div className="space-y-2 rounded-lg border border-ink/10 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
+              <h3 className="text-sm font-medium">使用文件版本 · {mergeRows.filter(row => row.useFile).length} / {mergeRows.length}</h3>
+              <span className="text-amber-500">{mergeRows.filter(row => row.conflict).length} 项冲突，默认保留本地</span>
+            </div>
+            <input type="search" aria-label="筛选合并条目" placeholder="按分区或名称筛选" value={search}
+              className="w-full rounded-md border border-ink/15 bg-ink/5 px-2 py-1.5 text-xs"
+              onChange={e => { setSearch(e.target.value); setLimit(40); }} />
+            <div className="max-h-56 overflow-y-auto divide-y divide-ink/10 custom-scrollbar">
+              {matching.slice(0, limit).map(row => (
+                <label key={row.key} className="flex cursor-pointer items-center gap-2 py-2 text-xs">
+                  <input type="checkbox" checked={row.useFile} className="size-4 shrink-0 accent-indigo-500"
+                    onChange={() => setDecisions(new Map(decisions).set(row.key, !row.useFile))} />
+                  <span className={row.conflict ? "shrink-0 text-amber-500" : "shrink-0 text-emerald-500"}>{row.conflict ? "冲突" : "新增"}</span>
+                  <span className="min-w-0 flex-1 break-all">{row.name}</span>
+                  <span className="shrink-0 text-fg-60">{row.useFile ? "用文件" : row.conflict ? "保留本地" : "跳过"}</span>
+                </label>
+              ))}
+              {!matching.length && <p className="py-2 text-xs text-fg-60">没有匹配的条目</p>}
+              {matching.length > limit && <Button variant="ghost" size="sm" onClick={() => setLimit(limit + 40)}>显示更多条目</Button>}
+            </div>
+          </div>}
+          {preview && <Changes {...preview} />}
+        </DialogBody>
+        <DialogFooter className="flex-row flex-wrap items-center justify-end">
+          <span className="mr-auto text-xs text-fg-60">{preview && !changed ? decisions ? "没有待应用的修改" : "与当前配置一致" : `已选 ${selected.length} 个分区`}</span>
+          <Button variant="outline" onClick={close}>取消</Button>
+          <Button disabled={!selected.length || busy || (importing && !changed)} onClick={submit}>
+            {importing ? decisions ? "确认合并并应用" : "确认替换并应用" : "导出 JSON"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
     </Dialog>
   );
 }

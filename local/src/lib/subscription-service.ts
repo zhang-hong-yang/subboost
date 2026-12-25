@@ -1,5 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { generateClashYaml } from "@subboost/core/generator";
+import { configToYaml, generateClashConfig, generateClashYaml } from "@subboost/core/generator";
+import { readCloudflareSettings, type CloudflareSettings } from "@subboost/core/subscription/cloudflare";
+import { withCloudflareNodes } from "@subboost/server-core/subscription/cloudflare";
 import { buildGenerateOptionsFromConfig, getEffectiveTestOptions } from "@subboost/core/subscription/config-utils";
 import { buildProxyProvidersFromConfig } from "@subboost/core/subscription/proxy-providers";
 import type { SubscriptionResponseInfo } from "@subboost/core/subscription/subscription-response-info";
@@ -72,6 +74,7 @@ export type SubscriptionSummary = {
   isPrimary: boolean;
   autoUpdateInterval: number | null;
   smartNodeMatchingEnabled: boolean;
+  cloudflare?: CloudflareSettings;
   cacheExpiresAt: string | null;
   lastAccessedAt: string | null;
   lastUpdatedAt: string | null;
@@ -127,7 +130,7 @@ function buildLocalSubscriptionConfig(
   body: Record<string, unknown>,
   existingConfig: Record<string, unknown> = {}
 ): Record<string, unknown> {
-  return normalizeSubscriptionConfigForPersistence(
+  const config = normalizeSubscriptionConfigForPersistence(
     {
       config: body.config,
       smartNodeMatchingEnabled: body.smartNodeMatchingEnabled,
@@ -140,6 +143,12 @@ function buildLocalSubscriptionConfig(
       defaultSmartNodeMatchingEnabled: true,
     }
   );
+  // Only the subscription settings switch can opt in. Editor saves retain it, copies start off.
+  const cf = readCloudflareSettings("cloudflare" in body ? body.cloudflare : existingConfig.cloudflare);
+  if ("cloudflare" in body && !cf) throw new Error("请检查 Cloudflare 优选节点与 IP 数量。");
+  if (cf) config.cloudflare = cf;
+  else delete config.cloudflare;
+  return config;
 }
 
 function assertNodeNameFilterKeepsOutput(
@@ -173,7 +182,7 @@ export function readSubscriptionSecrets(row: SubscriptionRow) {
 export function formatSubscription(row: SubscriptionRow): SubscriptionSummary {
   const secrets = readSubscriptionSecrets(row);
   const subscriptionUrl = buildLocalSubscriptionUrl(row.token);
-  return serializeSubscriptionSummaryData(row, secrets, {
+  const summary = serializeSubscriptionSummaryData(row, secrets, {
     subscriptionUrl,
     yamlUrl: subscriptionUrl,
     dateMode: "iso",
@@ -181,6 +190,9 @@ export function formatSubscription(row: SubscriptionRow): SubscriptionSummary {
     includeFailureSourceState: false,
     includeLastAttemptedAt: true,
   }) as SubscriptionSummary;
+  const cf = readCloudflareSettings(secrets.config.cloudflare);
+  if (cf) summary.cloudflare = cf;
+  return summary;
 }
 
 export function formatSubscriptionDetail(row: SubscriptionRow): SubscriptionDetail {
@@ -252,7 +264,7 @@ export async function updateSubscription(ownerId: string, id: string, body: unkn
   const data: Record<string, unknown> = { name };
   const hasUrls = "urls" in body;
   const hasNodes = "nodes" in body;
-  const hasConfig = "config" in body || "smartNodeMatchingEnabled" in body;
+  const hasConfig = "config" in body || "smartNodeMatchingEnabled" in body || "cloudflare" in body;
   const nextNodes = hasNodes ? validateLocalSubscriptionNodes(body.nodes) : currentSecrets.nodes;
   let nextConfig = currentSecrets.config;
 
@@ -455,12 +467,11 @@ export async function generateSubscriptionYaml(token: string): Promise<Generated
   const secrets = readSubscriptionSecrets(row);
   const proxyProviders = buildProxyProvidersFromConfig(secrets.config, getEffectiveTestOptions(secrets.config));
   if (secrets.nodes.length === 0 && !proxyProviders) return null;
-  const yaml = generateClashYaml(
-    buildGenerateOptionsFromConfig(secrets.config, {
-      nodes: secrets.nodes,
-      proxyProviders,
-    })
-  );
+  const options = buildGenerateOptionsFromConfig(secrets.config, { nodes: secrets.nodes, proxyProviders });
+  const cf = readCloudflareSettings(secrets.config.cloudflare);
+  const yaml = cf?.enabled
+    ? configToYaml(await withCloudflareNodes(generateClashConfig(options), cf))
+    : generateClashYaml(options);
   await prisma.subscription.update({ where: { id: row.id }, data: { lastAccessedAt: new Date() } });
   return {
     yaml,

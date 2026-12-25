@@ -291,6 +291,8 @@ describe("quick mode SourcesSection", () => {
     expect(mocks.captures.addSourceMenus[0]).toEqual(expect.objectContaining({ open: true }));
     expect(mocks.captures.sourceTypeChoices).toHaveLength(2);
     expect(mocks.captures.textareas[0].className).toContain("resize-y");
+    expect(mocks.captures.textareas[0].className).toContain("h-32");
+    expect(mocks.captures.textareas[0].className).not.toContain("field-sizing-content");
     mocks.captures.iconButtons.find((props: any) => props.label === "展开编辑").onClick();
     expect(stateMock.setters[1]).toHaveBeenCalledWith(textSource.id);
   });

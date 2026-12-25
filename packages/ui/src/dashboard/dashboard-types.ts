@@ -1,3 +1,5 @@
+import type { CloudflareSettings } from "@subboost/core/subscription/cloudflare";
+
 export interface SubscriptionAutoUpdateState {
   externalFailureCount: number;
   failureSourceState?: string | null;
@@ -21,6 +23,7 @@ export interface Subscription {
   autoUpdateInterval: number | null;
   autoUpdateState: SubscriptionAutoUpdateState;
   smartNodeMatchingEnabled: boolean;
+  cloudflare?: CloudflareSettings;
   lastUpdatedAt: string | null;
   lastAccessedAt: string | null;
   createdAt: string;

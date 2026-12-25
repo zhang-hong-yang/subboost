@@ -594,6 +594,17 @@ describe("SubscriptionDashboardSurface", () => {
     expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: "destructive" }));
   });
 
+  it("saves the CF draft only on the subscription being edited", async () => {
+    const adapter = createAdapter();
+    const cloudflare = { enabled: true, count: 1, nodes: [{ name: "Edge", network: "ws", host: "edge.test" }] };
+    const other = { ...subscription, id: "other" };
+    renderSurface(adapter, { 0: [subscription, other], 1: false, 4: true, 5: subscription, 6: "New", 13: cloudflare });
+    await mocks.captures.settingsDialog.onSave();
+    expect(adapter.updateSubscriptionSettings).toHaveBeenCalledWith("sub-1", expect.objectContaining({ cloudflare }));
+    expect((stateMock.setters[0] as any).lastValue[1]).toBe(other);
+    expect((stateMock.setters[0] as any).lastValue[0].cloudflare).toEqual(cloudflare);
+  });
+
   it("validates and saves subscription settings", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const adapter = createAdapter();

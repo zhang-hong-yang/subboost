@@ -45,7 +45,10 @@ import {
 import { SubscriptionSettingsDialog } from "@subboost/ui/dashboard/subscription-settings-dialog";
 import type { RefreshSubscriptionResponse, Subscription, SubscriptionLink } from "@subboost/ui/dashboard/dashboard-types";
 
+import type { CloudflareNode, CloudflareSettings } from "@subboost/core/subscription/cloudflare";
+
 type UpdateSettingsPayload = {
+  cloudflare?: CloudflareSettings;
   name: string;
   smartNodeMatchingEnabled: boolean;
   autoUpdateInterval: number | null;
@@ -61,6 +64,7 @@ export type DashboardSurfaceAdapter = {
   autoUpdateIntervalPolicy?: AutoUpdateIntervalPolicyOverride;
   editSubscriptionHref?: (subscription: Subscription) => string;
   fetchSubscriptions: () => Promise<Subscription[]>;
+  fetchCloudflareCandidates?: (id: string, signal: AbortSignal) => Promise<CloudflareNode[]>;
   deleteSubscription: (id: string) => Promise<void>;
   duplicateSubscription: (id: string) => Promise<Subscription>;
   refreshSubscription: (id: string) => Promise<RefreshSubscriptionResponse>;
@@ -123,6 +127,7 @@ export function SubscriptionDashboardSurface({ adapter }: Props) {
   const resetLinkPending = React.useRef(false);
   const [duplicating, setDuplicating] = React.useState(false);
   const duplicatePending = React.useRef(false);
+  const [cloudflare, setCloudflare] = React.useState<CloudflareSettings>();
 
   React.useEffect(() => {
     void fetchUser();
@@ -244,6 +249,7 @@ export function SubscriptionDashboardSurface({ adapter }: Props) {
   const openSubscriptionSettings = (sub: Subscription) => {
     setSettingsSub(sub);
     setSettingsName(sub.name);
+    setCloudflare(undefined);
     setSmartNodeMatchingEnabled(sub.smartNodeMatchingEnabled !== false);
     const hours = sub.autoUpdateInterval ? autoUpdateIntervalSecondsToHours(sub.autoUpdateInterval) : autoUpdatePolicy.defaultHours;
     setAutoUpdateHours(Math.max(autoUpdatePolicy.minHours, Number.isFinite(hours) ? hours : autoUpdatePolicy.defaultHours));
@@ -283,20 +289,16 @@ export function SubscriptionDashboardSurface({ adapter }: Props) {
     const shouldResetAutoUpdateState = settingsSub.autoUpdateInterval === null && nextAutoUpdateInterval !== null;
     setSavingSettings(true);
     try {
-      await adapter.updateSubscriptionSettings(settingsSub.id, {
-        name,
-        smartNodeMatchingEnabled,
-        autoUpdateInterval: nextAutoUpdateInterval,
-      });
+      const payload = { name, smartNodeMatchingEnabled, autoUpdateInterval: nextAutoUpdateInterval,
+        ...(cloudflare && { cloudflare }) };
+      await adapter.updateSubscriptionSettings(settingsSub.id, payload);
 
       setSubscriptions((prev) =>
         prev.map((s) =>
           s.id === settingsSub.id
             ? {
                 ...s,
-                name,
-                smartNodeMatchingEnabled,
-                autoUpdateInterval: nextAutoUpdateInterval,
+                ...payload,
                 ...(shouldResetAutoUpdateState
                   ? {
                       autoUpdateState: createResetDashboardAutoUpdateState(),
@@ -441,6 +443,9 @@ export function SubscriptionDashboardSurface({ adapter }: Props) {
         setSettingsName={setSettingsName}
         smartNodeMatchingEnabled={smartNodeMatchingEnabled}
         setSmartNodeMatchingEnabled={setSmartNodeMatchingEnabled}
+        cloudflare={cloudflare ?? settingsSub?.cloudflare}
+        onCloudflareChange={setCloudflare}
+        fetchCloudflareCandidates={adapter.fetchCloudflareCandidates}
         autoUpdateEnabled={autoUpdateEnabled}
         setAutoUpdateEnabled={setAutoUpdateEnabled}
         autoUpdateHours={autoUpdateHours}
@@ -558,6 +563,7 @@ function SubscriptionRow({
               <RefreshCw className="h-3.5 w-3.5" />
               更新于 {formatDashboardDate(sub.lastUpdatedAt)}
             </span>
+            {sub.cloudflare?.enabled && <span className="text-primary-500">CF 优选 · {sub.cloudflare.nodes.length} 个模板</span>}
             {sub.autoUpdateInterval && (
               <span className="flex items-center gap-1">
                 <RefreshCw className="h-3.5 w-3.5" />

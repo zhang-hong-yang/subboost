@@ -19,11 +19,17 @@ vi.mock("@subboost/ui/product/subscription/source-import-state", () => ({
   isSourcePendingImport: mocks.isSourcePendingImport,
 }));
 vi.mock("@subboost/ui/store/config-store", () => ({
-  useConfigStore: { getState: () => mocks.storeState },
+  useConfigStore: Object.assign(() => mocks.storeState, { getState: () => mocks.storeState }),
 }));
 
+// Static renders should see the current editor snapshot, as they do in the browser.
+vi.mock("@subboost/ui/store/ui-store", async (original) => {
+  const ui = await original<typeof import("@subboost/ui/store/ui-store")>();
+  return { ...ui, useUIStore: Object.assign(() => ui.useUIStore.getState(), ui.useUIStore) };
+});
+
 import { useUIStore, useUnappliedInputGuard } from "@subboost/ui/store/ui-store";
-import { UnsavedPrompt, markDraftSaved } from "./unsaved-prompt";
+import { DraftStatus, UnsavedPrompt, markDraftSaved } from "./unsaved-prompt";
 
 const WARNING = "您有未保存的配置更改，确定要离开吗？";
 
@@ -52,7 +58,7 @@ describe("UnsavedPrompt", () => {
     vi.unstubAllGlobals();
     mocks.storeState = draft();
     mocks.isSourcePendingImport.mockImplementation((source: any) => Boolean(source.pending));
-    useUIStore.setState({ savedDraftSignature: null, unappliedInputCount: 0 });
+    useUIStore.setState({ editingSubscription: null, savedDraftSignature: null, unappliedInputCount: 0 });
     stubBrowser(false);
   });
 
@@ -82,6 +88,24 @@ describe("UnsavedPrompt", () => {
     // A saved setting that never reaches the generated YAML still counts.
     mocks.storeState = { ...saved, proxyGroupAdvancedModeEnabled: true };
     expect(leave().returnValue).toBe(WARNING);
+  });
+
+  it("keeps the visible save status and exit warning in sync after removing the last node", () => {
+    const saved = draft({ nodes: [{ name: "node-1" }] });
+    mocks.storeState = saved;
+    useUIStore.setState({ editingSubscription: {
+      id: "1", name: "First", token: "test", autoUpdateInterval: null, smartNodeMatchingEnabled: false,
+    } });
+    markDraftSaved();
+    renderToStaticMarkup(React.createElement(UnsavedPrompt));
+    const status = () => renderToStaticMarkup(React.createElement(DraftStatus));
+    expect(status()).toContain("已保存");
+    mocks.storeState = draft();
+    expect(status()).toContain("未保存");
+    expect(leave().returnValue).toBe(WARNING);
+    mocks.storeState = saved;
+    expect(status()).toContain("已保存");
+    expect(leave().preventDefault).not.toHaveBeenCalled();
   });
 
   it("still warns while a source import is pending, even after a save", () => {

@@ -187,6 +187,10 @@ describe("local app pages and adapters", () => {
         subscriptionUrl: "http://localhost:3001/api/subscriptions/token-1/config.yaml",
       })
     ).toBe("http://local.subboost.test:31401/api/subscriptions/token-1/config.yaml");
+    mocks.readJsonResponse.mockResolvedValueOnce({ candidates: [] });
+    const signal = new AbortController().signal;
+    await expect(adapter.fetchCloudflareCandidates("sub 1", signal)).resolves.toEqual([]);
+    expect(fetchMock).toHaveBeenCalledWith("/api/subscriptions/sub%201?preview=cloudflare", { signal });
     expect(adapter.autoUpdateIntervalPolicy).toEqual({
       defaultHours: 12,
       minHours: 0.1,

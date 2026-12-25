@@ -6,6 +6,7 @@ import {
 import { readJsonResponse } from "@subboost/ui/product/client-response";
 import { duplicateSubscription } from "@subboost/ui/dashboard/duplicate-subscription";
 import type { RefreshSubscriptionResponse, Subscription, SubscriptionLink } from "@subboost/ui/dashboard/dashboard-types";
+import type { CloudflareNode } from "@subboost/core/subscription/cloudflare";
 import { LOCAL_AUTO_UPDATE_POLICY } from "@local/lib/auto-update-policy";
 
 function resolveLocalDashboardDownloadUrl(subscription: Subscription): string {
@@ -29,6 +30,11 @@ const localDashboardAdapter: DashboardSurfaceAdapter = {
     const response = await fetch("/api/subscriptions");
     const data = await readJsonResponse<{ subscriptions?: Subscription[]; error?: string }>(response, "获取订阅失败");
     return Array.isArray(data.subscriptions) ? data.subscriptions : [];
+  },
+  fetchCloudflareCandidates: async (id, signal) => {
+    const response = await fetch(`/api/subscriptions/${encodeURIComponent(id)}?preview=cloudflare`, { signal });
+    const data = await readJsonResponse<{ candidates: CloudflareNode[] }>(response, "读取优选节点失败");
+    return data.candidates;
   },
   deleteSubscription: async (id) => {
     const response = await fetch(`/api/subscriptions/${encodeURIComponent(id)}`, { method: "DELETE" });

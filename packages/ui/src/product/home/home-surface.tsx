@@ -9,6 +9,7 @@ import { useUserStore, type User } from "@subboost/ui/store/user-store";
 import { useUIStore } from "@subboost/ui/store/ui-store";
 import { HomeLayout } from "@subboost/ui/product/home/home-layout";
 import { useHomeActions } from "@subboost/ui/product/home/use-home-actions";
+import { isCleanNewSubscriptionIntent } from "@subboost/ui/product/subscription/home-url-intent";
 import { useCleanNewSubscriptionIntent } from "@subboost/ui/product/home/use-clean-new-subscription-intent";
 import { useEditingSubscriptionLoader } from "@subboost/ui/product/home/use-editing-subscription-loader";
 import { useSubscriptionLink, type HomeSubscriptionAdapter } from "@subboost/ui/product/home/use-subscription-link";
@@ -198,7 +199,8 @@ function HomeSurfaceInner({ adapter }: Props) {
     setSubscriptionUrl,
   });
 
-  const { handleDownload, handleGenerate, hasValidSources } = useHomeActions({
+  const { handleDownload, handleGenerate, firstImport, canGenerate } = useHomeActions({
+    isEditing: Boolean(editingSubscription) || isLoadingEditingSubscription,
     generatedYaml,
     generatedYamlError,
     appliedTemplateId,
@@ -209,6 +211,11 @@ function HomeSurfaceInner({ adapter }: Props) {
     parseMultipleSources,
     generateConfig,
   });
+
+  // 新建订阅会在确认账号后重置草稿，提前粘贴的内容会被清空。
+  if (!authChecked && isCleanNewSubscriptionIntent(searchParams)) {
+    return <p role="status" className="p-6 text-center text-sm text-fg-60">正在准备新订阅…</p>;
+  }
 
   return (
     <HomeLayout
@@ -221,7 +228,8 @@ function HomeSurfaceInner({ adapter }: Props) {
       generatedYaml={generatedYaml}
       generatedYamlError={generatedYamlError}
       configLoading={configLoading}
-      hasValidSources={hasValidSources}
+      firstImport={firstImport}
+      canGenerate={canGenerate}
       handleGenerate={handleGenerate}
       handleDownload={handleDownload}
       subscription={subscription}

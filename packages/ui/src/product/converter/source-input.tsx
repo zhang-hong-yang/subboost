@@ -43,8 +43,8 @@ export function SourceInput({ source, label, placeholder, onUpdate }: {
   ) : (
     <Textarea
       {...props}
-      rows={7}
-      className="field-sizing-content min-h-32 max-h-[min(36dvh,20rem)] resize-y overscroll-contain font-mono text-xs leading-5 transition-colors custom-scrollbar"
+      rows={5}
+      className="h-32 min-h-20 resize-y overflow-y-auto overscroll-contain font-mono text-xs leading-5 transition-colors custom-scrollbar"
     />
   );
 }

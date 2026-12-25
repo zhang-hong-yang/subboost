@@ -15,7 +15,7 @@ export function AdvancedMode({ section, activeSectionRef, onLocateRule, onSectio
   onLocateRule: (index: number) => void;
   onSectionChange?: (section: string) => void;
   selectedNode?: string;
-  onSelectNode?: (name: string) => void;
+  onSelectNode?: (name: string, view?: "yaml") => void;
 }) {
   const sections = [
     { id: "input", label: "导入", icon: Server, content: <InputSection /> },

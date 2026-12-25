@@ -43,7 +43,8 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@subboost/core/generator", () => ({
+vi.mock("@subboost/core/generator", async importOriginal => ({
+  ...await importOriginal<typeof import("@subboost/core/generator")>(),
   generateClashYaml: mocks.generateClashYaml,
 }));
 
@@ -660,6 +661,38 @@ describe("local subscription service", () => {
 
     mocks.prisma.subscription.findFirst.mockResolvedValueOnce(null);
     await expect(refreshSubscription("owner-1", "missing")).resolves.toBeNull();
+  });
+
+  it("persists explicit CF settings per subscription, retains them on editor saves and starts copies disabled", async () => {
+    const cloudflare = { enabled: true, count: 2, nodes: [{ name: "Edge", network: "ws", host: "edge.example.org" }] };
+    const source = row({ encryptedConfig: JSON.stringify({ cloudflare }) });
+    await expect(updateSubscription("owner-1", source.id, { cloudflare: { enabled: true } })).rejects.toThrow("Cloudflare");
+    await updateSubscription("owner-1", source.id, { cloudflare });
+    const saved = () => JSON.parse(mocks.prisma.subscription.update.mock.calls.at(-1)![0].data.encryptedConfig);
+    expect(saved()).toMatchObject({ cloudflare, smartNodeMatchingEnabled: false });
+    mocks.prisma.subscription.findFirst.mockResolvedValue(source);
+    expect(formatSubscription(source).cloudflare).toEqual(cloudflare);
+    await updateSubscription("owner-1", source.id, { config: { fresh: true } });
+    expect(saved()).toMatchObject({ cloudflare, fresh: true });
+    await updateSubscription("owner-1", source.id, { cloudflare: { ...cloudflare, enabled: false } });
+    expect(saved().cloudflare.enabled).toBe(false);
+    await duplicateSubscription("owner-1", source.id);
+    expect(JSON.parse(mocks.prisma.subscription.create.mock.calls[0][0].data.encryptedConfig)).not.toHaveProperty("cloudflare");
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("1.1.1.1"));
+    try {
+      await generateSubscriptionYaml("off");
+      expect(fetch).not.toHaveBeenCalled();
+      mocks.prisma.subscription.findUnique.mockResolvedValueOnce(source);
+      mocks.buildGenerateOptionsFromConfig.mockReturnValueOnce({ nodes: [{
+        type: "vless", network: "ws", server: "edge.example.org", tls: true, port: 443, name: "Edge",
+        uuid: "00000000-0000-4000-8000-000000000001",
+      }] });
+      expect((await generateSubscriptionYaml("on"))?.yaml).toContain("Edge · CF 1.1.1.1");
+      expect((await generateSubscriptionYaml("off"))?.yaml).toBe("mixed-port: 7890\n");
+      expect(fetch).toHaveBeenCalledOnce();
+    } finally {
+      fetch.mockRestore();
+    }
   });
 
   it("generates YAML and updates access time when a subscription has nodes or proxy providers", async () => {

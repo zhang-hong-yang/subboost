@@ -326,6 +326,8 @@ describe("advanced mode InputSection", () => {
     const button = mocks.captures.iconButtons.find((props: any) => props.label === "展开编辑");
     expect(button["aria-haspopup"]).toBe("dialog");
     expect(mocks.captures.textareas[0].className).toContain("resize-y");
+    expect(mocks.captures.textareas[0].className).toContain("h-32");
+    expect(mocks.captures.textareas[0].className).not.toContain("field-sizing-content");
     button.onClick();
     expect(setters[1]).toHaveBeenCalledWith(nodesSource.id);
     renderSection({ 1: nodesSource.id });

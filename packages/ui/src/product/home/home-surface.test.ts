@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   captures: {} as Record<string, any>,
+  searchParams: new URLSearchParams("editSubscriptionId=sub-1"),
   clearNodes: vi.fn(),
   clearUser: vi.fn(),
   configSetState: vi.fn(),
@@ -36,9 +37,7 @@ vi.mock("react", async (importOriginal) => {
 });
 
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => ({
-    get: (key: string) => (key === "editSubscriptionId" ? "sub-1" : null),
-  }),
+  useSearchParams: () => mocks.searchParams,
 }));
 
 vi.mock("@subboost/ui/store/config-store", () => {
@@ -133,7 +132,8 @@ vi.mock("@subboost/ui/product/home/use-home-actions", () => ({
     return {
       handleDownload: mocks.handleDownload,
       handleGenerate: mocks.handleGenerate,
-      hasValidSources: true,
+      firstImport: false,
+      canGenerate: true,
     };
   }),
 }));
@@ -165,6 +165,7 @@ describe("HomeSurface", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.captures = {};
+    mocks.searchParams = new URLSearchParams("editSubscriptionId=sub-1");
     mocks.user = { id: "user-1", aiAssistantEnabled: true };
     mocks.fetchUser.mockResolvedValue(undefined);
     mocks.consumeAuthConfigHandoff.mockReturnValue(null);
@@ -173,6 +174,14 @@ describe("HomeSurface", () => {
   async function flushAsync() {
     for (let i = 0; i < 5; i += 1) await Promise.resolve();
   }
+
+  it("waits for the user scope before accepting pasted input in a fresh subscription", () => {
+    mocks.searchParams = new URLSearchParams("newSubscription=1");
+    const html = renderToStaticMarkup(React.createElement(HomeSurface));
+    expect(html).toContain("正在准备新订阅");
+    expect(mocks.captures.homeLayout).toBeUndefined();
+    expect(mocks.captures.cleanIntent.authChecked).toBe(false);
+  });
 
   it("wires product adapters, home hooks, layout slots, and auth effects", async () => {
     const productApi = { sourceImport: { importSource: vi.fn() } };
@@ -200,6 +209,7 @@ describe("HomeSurface", () => {
     expect(mocks.captures.productApiAdapter).toBe(productApi);
     expect(mocks.captures.interactions).toBe(interactions);
     expect(mocks.captures.homeActions).toMatchObject({
+      isEditing: true,
       generatedYaml: "proxies: []",
       appliedTemplateId: "builtin:minimal",
       storeSources: [{ id: "s1", type: "url", content: "https://example.com/sub" }],
@@ -218,7 +228,8 @@ describe("HomeSurface", () => {
     expect(mocks.captures.homeLayout).toMatchObject({
       showAiColumn: true,
       editSubscriptionId: "sub-1",
-      hasValidSources: true,
+      firstImport: false,
+      canGenerate: true,
       handleGenerate: mocks.handleGenerate,
       handleDownload: mocks.handleDownload,
       templateUploadHref: "/templates/upload",

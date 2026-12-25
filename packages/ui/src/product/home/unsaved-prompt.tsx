@@ -32,11 +32,23 @@ export function markDraftSaved(signature = getDraftSignature(useConfigStore.getS
   useUIStore.getState().setSavedDraftSignature(signature);
 }
 
-function hasUnsavedWork(state: ConfigState): boolean {
-  if (useUIStore.getState().unappliedInputCount > 0) return true;
+function hasUnsavedWork(state: ConfigState, ui = useUIStore.getState()): boolean {
+  if (ui.unappliedInputCount > 0) return true;
   if (state.sources.some(isSourcePendingImport)) return true;
-  if (state.nodes.length === 0) return false;
-  return useUIStore.getState().savedDraftSignature !== getDraftSignature(state);
+  if (state.nodes.length === 0 && !ui.editingSubscription) return false;
+  return ui.savedDraftSignature !== getDraftSignature(state);
+}
+
+export function DraftStatus() {
+  const state = React.useDeferredValue(useConfigStore());
+  const ui = useUIStore();
+  const dirty = React.useMemo(() => hasUnsavedWork(state, ui), [state, ui]);
+  return (
+    <span role="status" className={`flex shrink-0 items-center gap-1.5 text-xs ${dirty ? "text-amber-400" : "text-fg-50"}`}>
+      <span className="size-1.5 rounded-full bg-current" />
+      <span className="max-[360px]:sr-only">{dirty ? "未保存" : "已保存"}</span>
+    </span>
+  );
 }
 
 /** Warns before a browser refresh or close would discard imported work that is not saved. */

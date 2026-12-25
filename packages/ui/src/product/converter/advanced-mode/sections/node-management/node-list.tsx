@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Check, ChevronDown, ChevronUp, GripVertical, Pencil, RotateCcw, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, FileCode2, GripVertical, Pencil, RotateCcw, Trash2, X } from "lucide-react";
 import { Badge } from "@subboost/ui/components/ui/badge";
 import { IconButton } from "@subboost/ui/components/ui/icon-button";
 import { Input } from "@subboost/ui/components/ui/input";
@@ -29,6 +29,7 @@ export function NodeManagementNodeList({
   selectedNode,
   selectedRow,
   onSelectNode,
+  yamlAvailable,
   onInspect,
   nodes,
   deletedMarkedNodes,
@@ -60,7 +61,8 @@ export function NodeManagementNodeList({
   drag: ReturnType<typeof useRowDrag>;
   selectedNode?: string;
   selectedRow?: React.Ref<HTMLDivElement>;
-  onSelectNode?: (name: string) => void;
+  onSelectNode?: (name: string, view?: "yaml") => void;
+  yamlAvailable?: boolean;
   onInspect: (name: string, trigger: HTMLButtonElement) => void;
   nodes: ParsedNode[];
   deletedMarkedNodes: DeletedMarkedNode[];
@@ -348,6 +350,19 @@ export function NodeManagementNodeList({
                             </IconButton>
                           </div>
                         </div>
+                        {onSelectNode && (
+                          <IconButton
+                            label={`查看节点 YAML ${node.name}`}
+                            title={yamlAvailable ? "查看节点 YAML" : "需要有效的 YAML 预览"}
+                            variant="ghost"
+                            disabled={!yamlAvailable}
+                            onClick={() => onSelectNode(node.name, "yaml")}
+                            className="h-7 w-7 gap-1 rounded-md text-[11px] text-fg-65 hover:text-indigo-400 @xl:w-auto @xl:px-1.5"
+                          >
+                            <FileCode2 />
+                            <span className="hidden @xl:inline">YAML</span>
+                          </IconButton>
+                        )}
                         <IconButton
                           label="重命名节点"
                           variant="ghost"

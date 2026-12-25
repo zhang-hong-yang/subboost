@@ -67,12 +67,13 @@ function makeSource(overrides: Record<string, unknown> = {}) {
 
 function makeOptions(overrides: Record<string, unknown> = {}) {
   return {
-    generatedYaml: "mode: rule",
+    generatedYaml: "",
     generatedYamlError: null,
     appliedTemplateId: "template-1",
     recordConfigDownload: vi.fn(),
     storeSources: [],
     nodes: [],
+    isEditing: false,
     clearNodes: vi.fn(),
     parseMultipleSources: vi.fn(async () => undefined),
     generateConfig: vi.fn(() => "mode: changed"),
@@ -121,7 +122,7 @@ describe("useHomeActions", () => {
     mocks.bag.storeState.template = "minimal";
 
     const recordConfigDownload = vi.fn();
-    const { handleDownload } = useRenderedHook({ recordConfigDownload });
+    const { handleDownload } = useRenderedHook({ generatedYaml: "mode: rule", recordConfigDownload });
 
     handleDownload("quick");
     expect(recordConfigDownload).toHaveBeenCalledWith("template-1");
@@ -156,7 +157,7 @@ describe("useHomeActions", () => {
   it("generates from existing nodes without re-importing pending sources", async () => {
     const generateConfig = vi.fn(() => "after");
     const parseMultipleSources = vi.fn();
-    const { handleGenerate, hasValidSources } = useRenderedHook({
+    const { handleGenerate, canGenerate } = useRenderedHook({
       generatedYaml: "before",
       nodes: [{ name: "Node A" }],
       storeSources: [makeSource()],
@@ -164,19 +165,36 @@ describe("useHomeActions", () => {
       parseMultipleSources,
     });
 
-    expect(hasValidSources).toBe(true);
+    expect(canGenerate).toBe(true);
     await handleGenerate("advanced");
 
     expect(generateConfig).toHaveBeenCalled();
     expect(parseMultipleSources).not.toHaveBeenCalled();
     expect(mocks.toast).toHaveBeenCalledWith({
-      title: "已生成配置（存在待导入源）",
-      description: "当前配置仅基于已导入的节点生成。请先点击每条源右侧 ✅ 导入，再重新生成配置。",
+      title: "已按当前草稿重新生成 YAML",
+      description: "还有待导入的源。请在「导入」中单独导入，预览会自动更新。",
       variant: "info",
     });
     expect(mocks.bag.interactions.configGenerated).toHaveBeenCalledWith(
       expect.objectContaining({ mode: "advanced", result: "success" })
     );
+  });
+
+  it.each([
+    { isEditing: true, generatedYaml: "" },
+    { isEditing: false, generatedYaml: "proxy-providers: {}" },
+  ])("never imports or clears pending sources on a manual refresh without local nodes %j", async (draft) => {
+    const options = makeOptions({ ...draft, storeSources: [makeSource()] });
+    const actions = useHomeActions(options);
+    expect(actions.firstImport).toBe(false);
+    await actions.handleGenerate("advanced");
+    expect(options.clearNodes).not.toHaveBeenCalled();
+    expect(options.parseMultipleSources).not.toHaveBeenCalled();
+    expect(options.generateConfig).toHaveBeenCalledOnce();
+  });
+
+  it("can regenerate after importing nodes from a project without sources", () => {
+    expect(useRenderedHook({ nodes: [{ name: "Standalone" }] })).toMatchObject({ firstImport: false, canGenerate: true });
   });
 
   it("generates from existing nodes when there are no pending imports", async () => {
@@ -256,7 +274,7 @@ describe("useHomeActions", () => {
       ];
       mocks.bag.storeState.nodes = [{ name: "Node A" }, { name: "Node B" }];
     });
-    const { handleGenerate } = useRenderedHook({
+    const { handleGenerate, firstImport, canGenerate } = useRenderedHook({
       storeSources: pendingSources,
       parseMultipleSources,
       clearNodes: vi.fn(),
@@ -264,6 +282,8 @@ describe("useHomeActions", () => {
 
     await handleGenerate("quick");
 
+    expect(firstImport).toBe(true);
+    expect(canGenerate).toBe(true);
     expect(parseMultipleSources).toHaveBeenCalledWith(pendingSources);
     expect(mocks.bag.interactions.sourceImported).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -325,14 +345,14 @@ describe("useHomeActions", () => {
   });
 
   it("reports no input when generating an empty draft", async () => {
-    const generateConfig = vi.fn(() => "mode: rule");
-    const { handleGenerate, hasValidSources } = useRenderedHook({
-      generatedYaml: "mode: rule",
+    const generateConfig = vi.fn(() => "");
+    const { handleGenerate, canGenerate } = useRenderedHook({
+      generatedYaml: "",
       storeSources: [makeSource({ content: "   ", parsed: false })],
       generateConfig,
     });
 
-    expect(hasValidSources).toBe(false);
+    expect(canGenerate).toBe(false);
     await handleGenerate("advanced");
 
     expect(generateConfig).toHaveBeenCalled();

@@ -20,6 +20,8 @@ import {
   resolveAutoUpdateIntervalPolicy,
   type AutoUpdateIntervalPolicy,
 } from "@subboost/core/subscription/auto-update-interval";
+import type { CloudflareSettings } from "@subboost/core/subscription/cloudflare";
+import { CloudflareNodes, type FetchCandidates } from "./cloudflare-nodes";
 import type { Subscription } from "./dashboard-types";
 import {
   buildNodeQuotaWarning,
@@ -39,6 +41,9 @@ type Props = {
   setAutoUpdateEnabled: (value: boolean) => void;
   autoUpdateHours: number;
   setAutoUpdateHours: (value: number) => void;
+  cloudflare?: CloudflareSettings;
+  onCloudflareChange?: (value: CloudflareSettings) => void;
+  fetchCloudflareCandidates?: FetchCandidates;
   savingSettings: boolean;
   onSave: () => void;
   onResetLink?: () => void;
@@ -61,6 +66,9 @@ export function SubscriptionSettingsDialog({
   setAutoUpdateEnabled,
   autoUpdateHours,
   setAutoUpdateHours,
+  cloudflare = { enabled: false, count: 2, nodes: [] },
+  onCloudflareChange,
+  fetchCloudflareCandidates,
   savingSettings,
   onSave,
   onResetLink,
@@ -80,7 +88,7 @@ export function SubscriptionSettingsDialog({
         <DialogHeader>
           <DialogTitle>订阅设置</DialogTitle>
           <DialogDescription>
-            改名与自动更新配置（最小 {getAutoUpdateIntervalPolicyMinLabel(policy)}，按创建时间计时）
+            本订阅的节点与自动更新设置（最小 {getAutoUpdateIntervalPolicyMinLabel(policy)}，按创建时间计时）
           </DialogDescription>
         </DialogHeader>
 
@@ -144,6 +152,18 @@ export function SubscriptionSettingsDialog({
               />
             </FormField>
           )}
+          {open && subscription && fetchCloudflareCandidates && onCloudflareChange && (
+            <div className="space-y-3 border-t border-ink/10 pt-4">
+              <SwitchField label="Cloudflare 优选" appearance="plain"
+                description="仅对本订阅生效，客户端更新时追加节点，保留原节点。"
+                checked={cloudflare.enabled} disabled={busy}
+                onCheckedChange={enabled => onCloudflareChange({ ...cloudflare, enabled })} />
+              {cloudflare.enabled && (
+                <CloudflareNodes key={subscription.id} id={subscription.id} settings={cloudflare} disabled={busy}
+                  load={fetchCloudflareCandidates} change={onCloudflareChange} />
+              )}
+            </div>
+          )}
         </DialogBody>
 
         <DialogFooter className="flex-row flex-wrap items-center justify-between gap-2 sm:justify-between">
@@ -157,7 +177,7 @@ export function SubscriptionSettingsDialog({
           </div>
           <div className="ml-auto flex gap-2">
             <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>取消</Button>
-            <Button onClick={onSave} disabled={busy}>{savingSettings ? "保存中..." : "保存"}</Button>
+            <Button onClick={onSave} disabled={busy || (cloudflare.enabled && !cloudflare.nodes.length)}>{savingSettings ? "保存中..." : "保存"}</Button>
           </div>
         </DialogFooter>
       </DialogContent>

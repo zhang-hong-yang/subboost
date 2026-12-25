@@ -294,7 +294,7 @@ function Toaster() {
           </Toast>
         );
       })}
-      <ToastViewport />
+      <ToastViewport className="toast-viewport" />
     </ToastProvider>
   );
 }

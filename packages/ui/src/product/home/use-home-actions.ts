@@ -20,6 +20,7 @@ type UseHomeActionsOptions = {
   recordConfigDownload?: (templateId: string | null) => void;
   storeSources: SubscriptionSource[];
   nodes: ParsedNode[];
+  isEditing: boolean;
   clearNodes: () => void;
   parseMultipleSources: (sources: SubscriptionSource[]) => Promise<void>;
   generateConfig: () => string;
@@ -32,6 +33,7 @@ export function useHomeActions({
   recordConfigDownload,
   storeSources,
   nodes,
+  isEditing,
   clearNodes,
   parseMultipleSources,
   generateConfig,
@@ -111,41 +113,13 @@ export function useHomeActions({
     }
   }, [interactions]);
 
+  // 仅使用 proxy-providers 的配置可以没有本地节点。
+  const firstImport = !isEditing && nodes.length === 0 && !generatedYaml;
+  const pendingSources = React.useMemo(() => storeSources.filter(isSourcePendingImport), [storeSources]);
+  const canGenerate = firstImport ? pendingSources.length > 0 : Boolean(nodes.length || generatedYaml || generatedYamlError);
+
   const handleGenerate = React.useCallback(async (mode: ProductMode) => {
-    const pendingSources = storeSources.filter(isSourcePendingImport);
-
-    // 如果已有节点，直接生成配置（不自动重新导入，避免覆盖用户改名/删除/排序）
-    if (nodes.length > 0) {
-      const before = generatedYaml;
-      const after = generateConfig();
-      const error = useConfigStore.getState().generatedYamlError;
-      if (error) {
-        trackConfigGenerate(mode, "validationError");
-        toast({ title: "基础和 DNS 配置有错误", description: error, variant: "destructive" });
-        return;
-      }
-      const changed = before !== after;
-
-      if (pendingSources.length > 0) {
-        trackConfigGenerate(mode, "success");
-        toast({
-          title: "已生成配置（存在待导入源）",
-          description: "当前配置仅基于已导入的节点生成。请先点击每条源右侧 ✅ 导入，再重新生成配置。",
-          variant: "info",
-        });
-        return;
-      }
-
-      toast({
-        title: changed ? "已生成配置" : "配置未变化",
-        variant: changed ? "success" : "info",
-      });
-      trackConfigGenerate(mode, "success");
-      return;
-    }
-
-    // 如果没有节点，尝试解析未导入的有效源
-    if (pendingSources.length > 0) {
+    if (firstImport && pendingSources.length > 0) {
       clearNodes();
       try {
         await parseMultipleSources(pendingSources);
@@ -164,7 +138,7 @@ export function useHomeActions({
       return;
     }
 
-    // 没有节点且没有可导入源：仍允许生成（可能用于清空/重置）
+    // 手动刷新只使用当前草稿，不拉取订阅源或重置节点。
     const before = generatedYaml;
     const after = generateConfig();
     const error = useConfigStore.getState().generatedYamlError;
@@ -173,20 +147,27 @@ export function useHomeActions({
       toast({ title: "基础和 DNS 配置有错误", description: error, variant: "destructive" });
       return;
     }
-    toast({ title: before !== after ? "已生成配置" : "配置未变化", variant: before !== after ? "success" : "info" });
-    trackConfigGenerate(mode, storeSources.some((source) => source.content.trim()) ? "success" : "noInput");
+    if (pendingSources.length > 0) {
+      toast({
+        title: "已按当前草稿重新生成 YAML",
+        description: "还有待导入的源。请在「导入」中单独导入，预览会自动更新。",
+        variant: "info",
+      });
+    } else {
+      toast({ title: before !== after ? "已生成配置" : "配置未变化", variant: before !== after ? "success" : "info" });
+    }
+    trackConfigGenerate(mode, canGenerate ? "success" : "noInput");
   }, [
+    canGenerate,
     clearNodes,
+    firstImport,
     generateConfig,
     generatedYaml,
-    nodes.length,
     parseMultipleSources,
-    storeSources,
+    pendingSources,
     trackConfigGenerate,
     trackSourceImportResults,
   ]);
 
-  const hasValidSources = React.useMemo(() => storeSources.some((s) => s.content.trim()), [storeSources]);
-
-  return { handleDownload, handleGenerate, hasValidSources };
+  return { handleDownload, handleGenerate, firstImport, canGenerate };
 }

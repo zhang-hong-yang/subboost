@@ -60,6 +60,17 @@ describe("local subscription route handlers", () => {
     expect(getSubscriptionIdFromQuery(new Request("http://localhost/api/subscriptions"))).toBe("");
   });
 
+  it("only previews eligible node names, hosts and transports after checking ownership", async () => {
+    const node = { type: "vless", name: "Edge", network: "ws", server: "edge.test", tls: true, port: 443,
+      uuid: "00000000-0000-4000-8000-000000000001" };
+    mocks.getSubscription.mockResolvedValueOnce({ config: {}, token: "secret", nodes: [node] });
+    await expect(getSubscriptionResponse("one", true)).resolves.toEqual({ status: 200,
+      body: { candidates: [{ name: "Edge", host: "edge.test", network: "ws" }] } });
+    expect(mocks.getSubscription).toHaveBeenCalledWith("admin-1", "one");
+    mocks.getSubscription.mockResolvedValueOnce({ config: { dnsYaml: "[]" }, nodes: [node] });
+    await expect(getSubscriptionResponse("broken", true)).resolves.toMatchObject({ status: 400 });
+  });
+
   it("lists and reads subscriptions for the current admin", async () => {
     mocks.listSubscriptions.mockResolvedValueOnce([{ id: "sub-1" }]);
     await expect(listSubscriptionsResponse()).resolves.toEqual({ body: { subscriptions: [{ id: "sub-1" }] }, status: 200 });

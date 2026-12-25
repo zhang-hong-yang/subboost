@@ -84,12 +84,13 @@ function sectionLine(lines: string[], section: YamlFocusSection, node?: string) 
   return section === "chain" ? lines.indexOf("proxy-groups:") : start;
 }
 
-export function YamlHighlight({ content, className, focusRule, focusSection, focusNode }: {
+export function YamlHighlight({ content, className, focusRule, focusSection, focusNode, nodeRequest }: {
   content: string;
   className?: string;
   focusRule?: YamlRuleFocus;
   focusSection?: YamlFocusSection;
   focusNode?: string;
+  nodeRequest?: number;
 }) {
   const [forceHighlight, setForceHighlight] = React.useState(false);
   const codeRef = React.useRef<HTMLPreElement>(null);
@@ -113,27 +114,28 @@ export function YamlHighlight({ content, className, focusRule, focusSection, foc
     return lines[index] === focusRule.line ? index : lines.indexOf(focusRule.line, start);
   }, [lines, focusRule, focusSection, focusNode]);
 
+  const jump = focusRule ?? nodeRequest;
   React.useEffect(() => {
     const panel = codeRef.current?.parentElement;
     const target = codeRef.current?.querySelector('[aria-current="true"]');
     if (!panel) return;
-    if (!focusRule && focusSection === "overview") {
+    if (!jump && focusSection === "overview") {
       panel.scrollTop = panel.scrollLeft = 0;
       return;
     }
     if (!target) return;
     panel.scrollLeft = 0;
-    panel.scrollTop += target.getBoundingClientRect().top - panel.getBoundingClientRect().top - (focusRule ? panel.clientHeight / 2 : 8);
-  }, [focusRule, focusSection, focusedLine, renderMode]);
+    panel.scrollTop += target.getBoundingClientRect().top - panel.getBoundingClientRect().top - (jump ? panel.clientHeight / 2 : 8);
+  }, [jump, focusSection, focusedLine, renderMode]);
 
   // 窄屏下只在主动定位时跳到预览，继续调序时保留编辑区的位置。
   React.useEffect(() => {
-    if (!focusRule) return;
+    if (!jump) return;
     const target = codeRef.current?.querySelector('[aria-current="true"]');
     if (!target) return;
     const { top, bottom } = target.getBoundingClientRect();
     if (top < 0 || bottom > window.innerHeight) target.scrollIntoView({ block: "center", inline: "nearest" });
-  }, [focusRule]);
+  }, [jump]);
 
   const highlightedLines = React.useMemo(() => {
     if (renderMode !== "highlight") return [];
@@ -156,6 +158,11 @@ export function YamlHighlight({ content, className, focusRule, focusSection, foc
 
   return (
     <div className={cn("overflow-auto", className)}>
+      {focusNode && lines[focusedLine] === "proxies:" && (
+        <p role="status" className="sticky top-0 z-10 break-all bg-code-panel px-3 py-2 text-xs text-amber-200">
+          「{focusNode}」未出现在当前 YAML 的节点列表中。
+        </p>
+      )}
       {renderStats.shouldUsePlain && (
         <div className="mb-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
           <div className="flex items-center justify-between gap-2">

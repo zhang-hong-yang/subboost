@@ -6,6 +6,7 @@ import { exportProject, maxProjectBytes, sections } from "./project-file";
 import { ProjectDialog } from "./project-dialog";
 
 const ui = vi.hoisted(() => ({
+  close: vi.fn(), focus: vi.fn(),
   hook: 0, state: [] as any[], ref: { current: 0 }, draft: {} as any, apply: vi.fn(), toast: vi.fn(),
 }));
 vi.mock("react", async (original) => ({
@@ -32,14 +33,14 @@ function render() {
       collect(child.props.children);
     });
   }
-  const root = ProjectDialog({ disabled: false });
-  const form = root.props.children[1];
+  const root = ProjectDialog({ close: ui.close, trigger: { current: { focus: ui.focus } as unknown as HTMLButtonElement } });
   collect(root);
-  if (form) collect(form.type(form.props));
   return {
+    restoreFocus: root.props.children.props.onCloseAutoFocus,
     button: (name: string) => elements.find(el => el.props.children === name).props,
     check: (name: string) => elements.find(el => el.props["aria-label"] === name).props,
     change: (file?: Partial<File>) => elements.find(el => el.props.type === "file").props.onChange({ target: { files: [file] } }),
+    rows: elements.filter(el => el.props.type === "checkbox" && !el.props["aria-label"]).map(el => el.props),
     alert: elements.find(el => el.props.role === "alert")?.props.children,
     diff: () => renderToStaticMarkup(elements.find(el => el.props.changes)),
   };
@@ -49,7 +50,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   ui.state = [];
   ui.draft = initialState;
-  render().button("配置迁移").onClick();
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -74,7 +74,7 @@ it("defaults to non-sensitive fields, handles download errors and revokes the fi
     await vi.runAllTimersAsync();
     expect(click).toHaveBeenCalledOnce();
     expect(revoke).toHaveBeenCalledOnce();
-    expect(ui.state[0]).toBe(false);
+    expect(ui.close).toHaveBeenCalledOnce();
   } finally {
     revoke.mockRestore();
     vi.useRealTimers();
@@ -94,8 +94,11 @@ it("previews only selected sections and applies the displayed patch once, never 
   expect(render().check("订阅源").checked).toBe(false);
   expect(render().diff()).toMatch(/仅展示前 50 项.*找不到规则目标/);
   render().button("取消").onClick();
+  expect(ui.close).toHaveBeenCalledOnce();
+  render().restoreFocus({ preventDefault: vi.fn() });
+  expect(ui.focus).toHaveBeenCalledOnce();
   expect(ui.apply).not.toHaveBeenCalled();
-  ui.state = [true];
+  ui.state = [];
   render().button("导入项目").onClick();
   render().change(file);
   await vi.waitFor(() => expect(render().check("规则").checked).toBe(true));
@@ -128,4 +131,39 @@ it("rejects oversize, stale, malformed, incomplete and unchanged uploads", async
   expect(ui.apply).not.toHaveBeenCalled();
   render().button("导出项目").onClick();
   expect(render().check("基础配置").checked).toBe(true);
+});
+
+it("filters and pages merge choices and applies only opted-in replacements and additions", async () => {
+  const file = new File([exportProject({ ...initialState, mixedPort: 9111,
+    customRules: Array.from({ length: 45 }, (_, i) => ({ id: String(i), type: "DOMAIN", value: i + ".test", target: "DIRECT" })),
+  }, ["base", "rules"])], "merge.json");
+  render().button("导入项目").onClick();
+  render().change(file);
+  await vi.waitFor(() => expect(render().check("规则").checked).toBe(true));
+  render().button("逐项合并").onClick();
+  expect(render().rows).toHaveLength(40);
+  render().button("显示更多条目").onClick();
+  expect(render().rows).toHaveLength(46);
+  const search = (value: string) => render().check("筛选合并条目").onChange({ target: { value } });
+  search("mixedPort");
+  expect(render().rows[0].checked).toBe(false);
+  render().check("规则").onChange();
+  expect(render().button("确认合并并应用").disabled).toBe(true);
+  render().button("整区替换").onClick();
+  expect(render().button("确认替换并应用").disabled).toBe(false);
+  render().button("逐项合并").onClick();
+  expect(render().check("筛选合并条目").value).toBe("");
+  render().rows[0].onChange();
+  render().check("规则").onChange();
+  search("44.test");
+  expect(render().rows[0].checked).toBe(true);
+  render().rows[0].onChange();
+  search("nothing");
+  expect(render().rows).toHaveLength(0);
+  expect(ui.apply).not.toHaveBeenCalled();
+  render().button("确认合并并应用").onClick();
+  const patch = ui.apply.mock.calls[0][0];
+  expect(patch.mixedPort).toBe(9111);
+  expect(patch.customRules).toHaveLength(44);
+  expect(patch.customRules.at(-1).id).toBe("43");
 });

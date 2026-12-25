@@ -5,21 +5,29 @@ import Link from "next/link";
 import {
   Download,
   AlertTriangle,
+  Ellipsis,
   ExternalLink,
   Eye,
+  FileJson,
   Loader2,
+  RefreshCw,
+  Save,
   Settings2,
   Upload,
+  X,
   Zap,
 } from "lucide-react";
 import { Button } from "@subboost/ui/components/ui/button";
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@subboost/ui/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@subboost/ui/components/ui/card";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+} from "@subboost/ui/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@subboost/ui/components/ui/tabs";
 import { QuickMode } from "@subboost/ui/product/converter/quick-mode";
 import { AdvancedMode } from "@subboost/ui/product/converter/advanced-mode";
 import { RowLocator, type RowTarget } from "@subboost/ui/product/converter/row-locator";
 import { ProjectDialog } from "./project-dialog";
-import { UnsavedPrompt } from "@subboost/ui/product/home/unsaved-prompt";
+import { DraftStatus, UnsavedPrompt } from "@subboost/ui/product/home/unsaved-prompt";
 import { VisualGraph } from "@subboost/ui/product/preview/visual-graph";
 import { NodeOutputPreview } from "@subboost/ui/product/preview/node-output-preview";
 import { DnsPreview } from "@subboost/ui/product/preview/dns-preview";
@@ -76,7 +84,8 @@ type Props = {
   generatedYaml: string;
   generatedYamlError: string | null;
   configLoading: boolean;
-  hasValidSources: boolean;
+  firstImport: boolean;
+  canGenerate: boolean;
 
   handleGenerate: (mode: ProductMode) => void;
   handleDownload: (mode: ProductMode) => void;
@@ -93,8 +102,8 @@ type Props = {
   onTemplateUploadOpen?: () => void;
 };
 
-const DESKTOP_PANEL_MIN_HEIGHT_CLASS = "lg:min-h-[39rem]";
-const DESKTOP_PANEL_CONTENT_MIN_HEIGHT_CLASS = "lg:min-h-[30rem]";
+const DESKTOP_PANEL_MIN_HEIGHT_CLASS = "lg:min-h-[26rem]";
+const DESKTOP_PANEL_CONTENT_MIN_HEIGHT_CLASS = "lg:min-h-[18rem]";
 
 const PREVIEWS = {
   input: { title: "配置总览", focus: "overview" },
@@ -111,6 +120,7 @@ type PreviewState = {
   focus?: YamlRuleFocus;
   target?: RowTarget;
   node?: string;
+  nodeRequest?: number;
 };
 
 export function HomeLayout({
@@ -123,7 +133,8 @@ export function HomeLayout({
   generatedYaml,
   generatedYamlError,
   configLoading,
-  hasValidSources,
+  firstImport,
+  canGenerate,
   handleGenerate,
   handleDownload,
   subscription,
@@ -135,6 +146,8 @@ export function HomeLayout({
 }: Props) {
   const [configTab, setConfigTab] = React.useState<"quick" | "advanced">(editSubscriptionId ? "advanced" : "quick");
   const [preview, setPreview] = React.useState<PreviewState>({ tab: "visual" });
+  const [projectOpen, setProjectOpen] = React.useState(false);
+  const moreButton = React.useRef<HTMLButtonElement>(null);
   const activeSection = React.useRef<HTMLButtonElement>(null);
   const interactions = useProductInteractionAdapter();
   const section = preview.section ?? "input";
@@ -151,8 +164,11 @@ export function HomeLayout({
   const handleSectionChange = (section: string) => {
     setPreview(({ tab, node }) => ({ tab, node, section: section as keyof typeof PREVIEWS }));
   };
-  const selectNode = React.useCallback((node: string) => {
-    setPreview((current) => ({ ...current, node: node || undefined }));
+  const selectNode = React.useCallback((node: string, view?: "yaml") => {
+    setPreview((current) => ({
+      ...current, node: node || undefined, tab: view ?? current.tab,
+      nodeRequest: view === "yaml" ? (current.nodeRequest ?? 0) + 1 : undefined,
+    }));
   }, []);
 
   const locateRule = (index: number) => {
@@ -210,6 +226,12 @@ export function HomeLayout({
     onTemplateUploadOpen?.();
     interactions.templateUploadOpened?.({ entry: "home" });
   }, [interactions, onTemplateUploadOpen]);
+  const generateDisabled = configLoading || isLoadingEditingSubscription || !canGenerate;
+  const download = {
+    disabled: !generatedYaml || Boolean(generatedYamlError),
+    onClick: () => handleDownload(configTab),
+    children: <><Download />下载 YAML</>,
+  };
   const templateUpload = user && templateUploadHref
     ? { href: templateUploadHref, onOpen: handleTemplateUploadOpen }
     : null;
@@ -222,19 +244,74 @@ export function HomeLayout({
         user,
       })}
 
-      {/* Hero */}
-      <div className="text-center mb-2 lg:mb-3 [@media(max-height:1000px)]:mb-1.5">
-        <h1 className="font-bold leading-[1.08] mb-1 text-[clamp(1.25rem,2vw,2rem)] [@media(max-height:1000px)]:text-[clamp(1.25rem,1.7vw,1.75rem)]">
-          <span className="bg-gradient-to-r from-heading-from via-heading-from to-heading-to bg-clip-text text-transparent">
-            SubBoost
-          </span>
-        </h1>
-        <p className="text-fg-50 max-w-2xl mx-auto leading-snug text-[clamp(0.75rem,1vw,0.95rem)] [@media(max-height:1000px)]:text-[0.875rem]">
-          Clash 订阅转换、生成与管理服务，支持链式代理、智能分流、多协议和多订阅聚合
-        </p>
-      </div>
-
       {noticeSlot}
+
+      <div role="group" aria-label="配置操作"
+        className="mb-3 flex shrink-0 items-center justify-between gap-2 max-lg:sticky max-lg:top-16 max-lg:z-30 max-lg:-mx-4 max-lg:bg-page max-lg:px-4 max-lg:py-2 max-lg:border-b max-lg:border-ink/10">
+        <div className="flex min-w-0 items-center gap-2 md:gap-3">
+          {subscription.isEditingExistingSubscription && (
+            <>
+              <Button
+                variant="ghost"
+                className="-ml-2 h-9 px-2 max-md:text-xs"
+                aria-label="取消编辑"
+                // A full reload discards the mounted editor before starting a new subscription.
+                // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+                onClick={() => (window.location.href = "/?newSubscription=1")}
+              >
+                <X className="max-md:hidden" /><span>取消<span className="max-md:hidden">编辑</span></span>
+              </Button>
+              <span className="h-4 border-l border-ink/15" />
+            </>
+          )}
+          <h1 className="truncate font-semibold text-fg md:text-lg" title={editingSubscription?.name}>
+            {isLoadingEditingSubscription && editSubscriptionId ? "加载订阅中…" : editingSubscription?.name ?? "新建订阅"}
+          </h1>
+          {editingSubscription && !isLoadingEditingSubscription && <DraftStatus />}
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button ref={moreButton} variant="ghost" aria-label="更多" className="h-9 px-3 max-md:w-9 max-md:px-0 max-md:bg-ink/5">
+                <Ellipsis /><span className="max-md:hidden">更多</span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-40 [&_[role=menuitem]]:gap-2 [&_svg]:size-4 max-md:[&_[role=menuitem]]:py-3">
+              {!firstImport && (
+                <DropdownMenuItem disabled={generateDisabled} onSelect={() => handleGenerate(configTab)}>
+                  <RefreshCw />重新生成 YAML
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem className="md:hidden" {...download} />
+              <DropdownMenuItem disabled={configLoading || isLoadingEditingSubscription} onSelect={() => setProjectOpen(true)}>
+                <FileJson />配置迁移
+              </DropdownMenuItem>
+              {templateUpload && (
+                <DropdownMenuItem asChild>
+                  <Link href={templateUpload.href} onClick={templateUpload.onOpen}>
+                    <Upload />上传模板
+                  </Link>
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Button className="hidden h-9 px-3 md:inline-flex" variant="outline" {...download} />
+          <Button
+            className="h-9 bg-primary-600 px-3 text-white hover:bg-primary-700 max-md:px-2 max-md:text-xs"
+            disabled={firstImport ? generateDisabled : download.disabled || !authChecked}
+            onClick={() => firstImport ? handleGenerate(configTab) : subscription.handleGenerateSubscription(configTab)}
+          >
+            {firstImport ? (
+              configLoading ? <><Loader2 className="animate-spin" />导入中…</> : <><Zap />导入并生成</>
+            ) : user && subscription.isEditingExistingSubscription ? (
+              <><Save />保存订阅</>
+            ) : (
+              <><ExternalLink />生成订阅链接</>
+            )}
+          </Button>
+        </div>
+      </div>
+      {projectOpen && <ProjectDialog trigger={moreButton} close={() => setProjectOpen(false)} />}
 
       {/* Main Content - Three Column Layout */}
       <RowLocator.Provider value={locator}>
@@ -257,20 +334,6 @@ export function HomeLayout({
                   <CardTitle className="text-base lg:text-lg flex items-center gap-2 min-w-0">
                     <Settings2 className="h-5 w-5 text-indigo-400" />
                     <span className="shrink-0">配置生成器</span>
-                    {isLoadingEditingSubscription && editSubscriptionId && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-indigo-500/20 bg-indigo-500/10 px-2 py-0.5 text-[10px] text-indigo-100/90">
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                        加载订阅中...
-                      </span>
-                    )}
-                    {editingSubscription && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-indigo-500/20 bg-indigo-500/10 px-2 py-0.5 text-[10px] text-indigo-100/90 min-w-0">
-                        <span className="shrink-0">编辑中</span>
-                        <span className="max-w-[10rem] sm:max-w-[16rem] truncate">
-                          {editingSubscription.name}
-                        </span>
-                      </span>
-                    )}
                   </CardTitle>
                   <TabsList className={cn(artisticTabsListClassName, "self-start")}>
                     <TabsTrigger value="quick" className={cn(artisticTabsTriggerClassName, "min-w-[7rem]")}>
@@ -299,35 +362,6 @@ export function HomeLayout({
                     onSectionChange={handleSectionChange} selectedNode={preview.node} onSelectNode={selectNode} />
                 </TabsContent>
               </CardContent>
-              <CardFooter className="justify-center gap-2 flex-shrink-0 pt-3 flex-row flex-wrap">
-                <Button className="h-10" onClick={() => handleGenerate(configTab)} disabled={configLoading || !hasValidSources}>
-                  {configLoading ? (
-                    <>
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                      处理中...
-                    </>
-                  ) : (
-                    <>
-                      <Zap className="h-4 w-4 mr-2" />
-                      生成配置
-                    </>
-                  )}
-                </Button>
-                <ProjectDialog disabled={configLoading || isLoadingEditingSubscription} />
-                {templateUpload && (
-                  <Button
-                    asChild
-                      variant="outline"
-                      className="h-10 gap-2"
-                      onClick={templateUpload.onOpen}
-                  >
-                    <Link href={templateUpload.href}>
-                      <Upload className="h-4 w-4" />
-                      上传模板
-                    </Link>
-                  </Button>
-                )}
-              </CardFooter>
             </Card>
           </Tabs>
         </div>
@@ -373,7 +407,7 @@ export function HomeLayout({
                     {goTo("nodes", "去节点")}{goTo("proxy", "去代理组")}{goTo("rules", "去规则")}
                   </>}
                   {section === "nodes" && <>
-                    <span>在「节点」中调序，点协议标签定位，点名称看详情。</span>
+                    <span>点协议定位，点名称看详情，点文件图标查看 YAML。</span>
                     {goTo("proxy", "去代理组")}
                   </>}
                   {section === "chain" && "在「中转」中调整中转节点和落地节点。这里只显示已生成的路径。"}
@@ -401,7 +435,7 @@ export function HomeLayout({
                       </div>
                     ) : generatedYaml ? (
                       <YamlHighlight content={generatedYaml} className="h-full" focusRule={preview.focus}
-                        focusSection={focus} focusNode={section === "nodes" ? preview.node : undefined} />
+                        focusSection={focus} focusNode={section === "nodes" ? preview.node : undefined} nodeRequest={preview.nodeRequest} />
                     ) : (
                       <pre className="p-4 font-mono text-xs text-fg-60 whitespace-pre">
                         {`# 请先添加订阅或节点
@@ -432,37 +466,6 @@ export function HomeLayout({
                   </div>
                 </TabsContent>
               </CardContent>
-              <CardFooter className="justify-center gap-2 flex-shrink-0 pt-3 flex-row flex-wrap">
-                <Button
-                  className="h-10"
-                  disabled={!generatedYaml || Boolean(generatedYamlError)}
-                  onClick={() => handleDownload(configTab)}
-                >
-                  <Download className="mr-2 h-4 w-4" />
-                  下载配置
-                </Button>
-                <Button
-                  className="h-10"
-                  variant="outline"
-                  disabled={!generatedYaml || Boolean(generatedYamlError) || !authChecked}
-                  onClick={() => subscription.handleGenerateSubscription(configTab)}
-                >
-                  {user && subscription.isEditingExistingSubscription ? "保存订阅" : "生成订阅链接"}
-                  <ExternalLink className="ml-2 h-4 w-4" />
-                </Button>
-                {subscription.isEditingExistingSubscription && (
-                  <Button
-                    className="h-10 border-rose-500/50 text-rose-400 hover:bg-rose-500/10 hover:text-rose-300 hover:border-rose-400/70"
-                    variant="outline"
-                    // A full reload discards the mounted editor before starting a new subscription.
-                    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-                    onClick={() => (window.location.href = "/?newSubscription=1")}
-                    title="退出编辑模式"
-                  >
-                    退出编辑
-                  </Button>
-                )}
-              </CardFooter>
             </Card>
           </Tabs>
         </div>
@@ -481,8 +484,8 @@ export function HomeLayout({
           </div>
         )}
       </div>
-
       </RowLocator.Provider>
+
       {/* 未保存提醒 */}
       <UnsavedPrompt />
 

@@ -147,6 +147,7 @@ describe("YamlHighlight", () => {
     const proxies = content.split("\n").indexOf("proxies:") + 1;
     expect(current(content, "proxies", name)).toEqual([String(proxies + 2)]);
     expect(current(content, "proxies", "HK")).toEqual([String(proxies)]);
+    expect(collectText(YamlHighlight({ content, focusSection: "proxies", focusNode: "HK", nodeRequest: 1 }))).toContain("未出现在当前 YAML");
     expect(current(content, "proxies")).toEqual([String(proxies)]);
     expect(current(content, "chain")).toEqual([String(proxies + 2)]);
     expect(current(content, "dns")).toEqual(["2"]);
@@ -186,6 +187,9 @@ describe("YamlHighlight", () => {
       YamlHighlight({ content, focusSection: "overview" });
       expect(panel.scrollTop).toBe(0);
       expect(target.scrollIntoView).not.toHaveBeenCalled();
+      YamlHighlight({ content: 'proxies:\n  - {name: "HK", type: http}', focusSection: "proxies", focusNode: "HK", nodeRequest: 1 });
+      expect(target.scrollIntoView).toHaveBeenCalledWith({ block: "center", inline: "nearest" });
+      target.scrollIntoView.mockClear();
       const focusRule = { index: 0, line };
       panel.scrollTop = 0;
       YamlHighlight({ content, focusRule });

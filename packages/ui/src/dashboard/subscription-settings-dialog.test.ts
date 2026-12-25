@@ -117,6 +117,19 @@ describe("SubscriptionSettingsDialog", () => {
     captures.dialogs = [];
   });
 
+  it("starts CF off, loads only on opt-in and requires an explicit node before saving", () => {
+    const props = { ...baseProps, fetchCloudflareCandidates: vi.fn(), onCloudflareChange: vi.fn() };
+    const html = renderToStaticMarkup(React.createElement(SubscriptionSettingsDialog, props));
+    expect(html).toContain("Cloudflare 优选");
+    expect(captures.switches[2].checked).toBe(false);
+    expect(props.fetchCloudflareCandidates).not.toHaveBeenCalled();
+    captures.switches[2].onCheckedChange(true);
+    const cloudflare = { enabled: true, count: 2, nodes: [] };
+    expect(props.onCloudflareChange).toHaveBeenCalledWith(cloudflare);
+    renderToStaticMarkup(React.createElement(SubscriptionSettingsDialog, { ...props, cloudflare }));
+    expect(captures.buttons.at(-1).disabled).toBe(true);
+  });
+
   it("renders disabled auto-update warning and wires basic controls", () => {
     const html = renderToStaticMarkup(React.createElement(SubscriptionSettingsDialog, baseProps));
 

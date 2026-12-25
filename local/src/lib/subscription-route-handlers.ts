@@ -1,3 +1,6 @@
+import { generateClashConfig } from "@subboost/core/generator";
+import { buildGenerateOptionsFromConfig } from "@subboost/core/subscription/config-utils";
+import { cloudflareCandidates } from "@subboost/server-core/subscription/cloudflare";
 import { withCurrentAdmin } from "@local/lib/api-auth";
 import { apiError, json, jsonBodyError, LOCAL_JSON_BODY_LIMITS, readJsonBody } from "@local/lib/http";
 import {
@@ -37,10 +40,18 @@ export async function createSubscriptionResponse(request: Request) {
   });
 }
 
-export async function getSubscriptionResponse(id: string) {
+export async function getSubscriptionResponse(id: string, previewCloudflare = false) {
   return withCurrentAdmin(async (admin) => {
     const subscription = await getSubscription(admin.id, id);
     if (!subscription) return apiError("Subscription not found.", "NOT_FOUND", 404);
+    if (previewCloudflare) {
+      try {
+        const options = buildGenerateOptionsFromConfig(subscription.config, { nodes: subscription.nodes });
+        return json({ candidates: cloudflareCandidates(generateClashConfig(options)) });
+      } catch {
+        return apiError("无法预览节点，请先检查订阅配置。", "BAD_REQUEST", 400);
+      }
+    }
     return json({ subscription });
   });
 }

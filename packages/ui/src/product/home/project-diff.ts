@@ -3,7 +3,7 @@ import { buildModuleNameMap } from "@subboost/core/generator/rules";
 import type { ConfigState } from "@subboost/ui/store/config-store/definitions";
 import type { Project, Section } from "./project-file";
 
-const labels: Record<string, string> = {
+export const labels: Record<string, string> = {
   template: "模板", enabledProxyGroups: "启用组", hiddenProxyGroups: "隐藏组", proxyGroupOrder: "代理组顺序",
   proxyGroupAdvancedModeEnabled: "成员编辑", proxyGroupAdvanced: "组设置", proxyGroupNameOverrides: "组名",
   customProxyGroups: "自定义组", dialerProxyGroups: "中转", groupListeners: "组监听",

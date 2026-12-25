@@ -332,6 +332,26 @@
 }
 
 @layer utilities {
+  /* Keep editor actions and the mobile navigation clear while notices are visible. */
+  @media (width < 48rem) {
+    body:has(#config) .toast-viewport {
+      top: auto;
+      bottom: 4rem;
+      max-height: calc(100dvh - 13rem);
+      overflow-y: auto;
+    }
+
+    body:has(#config):has([role="dialog"]) .toast-viewport {
+      top: 0;
+      bottom: auto;
+      padding-block: 0;
+    }
+
+    body:has(#config) .toast-viewport [toast-close] {
+      opacity: 1;
+    }
+  }
+
   /* 文本选择样式 */
   ::selection {
     background-color: var(--selection-bg);

@@ -11,6 +11,7 @@ import { sourceArray } from "@subboost/ui/store/config-store/auth-handoff";
 import type { ConfigState } from "@subboost/ui/store/config-store/definitions";
 import { computeGeneratedYamlResult } from "@subboost/ui/store/config-store/generated-yaml";
 import { projectChanges, referenceWarnings } from "./project-diff";
+import { mergeProject, type MergeChoice } from "./project-merge";
 
 const schema = "subboost-project/v1";
 export const maxProjectBytes = 16 * 1024 * 1024;
@@ -137,9 +138,10 @@ function connections(input: Data, patch: Partial<ConfigState>) {
   }
 }
 
-export function previewProject(state: ConfigState, file: Project, selected: Section[]) {
+export function previewProject(state: ConfigState, file: Project, selected: Section[], decisions?: ReadonlyMap<string, boolean>) {
   const input: Data = {};
-  const yaml = selected.some(key => key === "base" || key === "dns") ? readYaml(state.dnsYaml) : {};
+  const localYaml = selected.some(key => key === "base" || key === "dns") ? readYaml(state.dnsYaml) : {};
+  let yaml = { ...localYaml };
   for (const key of selected) {
     const part = file[key];
     if (!part) throw new Error("项目缺少所选分区。");
@@ -171,10 +173,12 @@ export function previewProject(state: ConfigState, file: Project, selected: Sect
     if (patch.groupListeners.length !== (input.groupListeners as unknown[]).length) throw new Error("代理组监听设置无效或重复。");
   }
   connections(input, patch);
-  if (selected.includes("base") || selected.includes("dns")) {
-    if (stableJsonStringify(yaml) !== stableJsonStringify(readYaml(state.dnsYaml))) {
-      patch.dnsYaml = dumpMihomoYaml(yaml);
-    }
+  let choices: MergeChoice[] = [];
+  if (decisions) {
+    ({ choices, yaml } = mergeProject(state, patch, decisions, localYaml, yaml, fields));
+  }
+  if (stableJsonStringify(yaml) !== stableJsonStringify(localYaml)) {
+    patch.dnsYaml = dumpMihomoYaml(yaml);
   }
   const next = { ...state, ...patch };
   const generated = computeGeneratedYamlResult(next);
@@ -182,6 +186,7 @@ export function previewProject(state: ConfigState, file: Project, selected: Sect
   const changes = projectChanges(snapshot(state, selected), snapshot(next, selected));
   return {
     changes,
+    choices,
     warnings: referenceWarnings(next),
     patch: { ...patch, generatedYaml: generated.yaml, generatedYamlError: null, draftRevision: state.draftRevision + 1 },
   };

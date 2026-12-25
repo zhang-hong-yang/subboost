@@ -57,12 +57,13 @@ function rememberListenerPortWarningAccepted() {
 
 export function NodeManagementSection({ selectedNode, onSelectNode }: {
   selectedNode?: string;
-  onSelectNode?: (name: string) => void;
+  onSelectNode?: (name: string, view?: "yaml") => void;
 }) {
   const {
     sources,
     nodes,
     generatedYaml,
+    generatedYamlError,
     nodeNameFilter,
     deletedNodeNames,
     deletedNodes,
@@ -600,6 +601,7 @@ export function NodeManagementSection({ selectedNode, onSelectNode }: {
           selectedNode={selectedNode}
           selectedRow={selectedRow}
           onSelectNode={onSelectNode}
+          yamlAvailable={Boolean(generatedYaml && !generatedYamlError)}
           onInspect={(name, trigger) => {
             onSelectNode?.(name);
             setDetails({ name, trigger });

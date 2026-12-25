@@ -5,6 +5,7 @@ import type { User } from "@subboost/ui/store/user-store";
 
 const mocks = vi.hoisted(() => ({
   buttons: [] as any[],
+  menuItems: [] as any[],
   jumps: new Map<string, () => void>(),
   tabs: [] as any[],
   links: [] as any[],
@@ -70,12 +71,27 @@ vi.mock("next/link", () => ({
 vi.mock("lucide-react", () => ({
   AlertTriangle: () => React.createElement("span", null, "alert-icon"),
   Download: () => React.createElement("span", null, "download-icon"),
+  Ellipsis: () => null,
+  FileJson: () => null,
+  RefreshCw: () => null,
+  Save: () => null,
+  X: () => null,
   ExternalLink: () => React.createElement("span", null, "external-icon"),
   Eye: () => React.createElement("span", null, "eye-icon"),
   Loader2: () => React.createElement("span", null, "loader-icon"),
   Settings2: () => React.createElement("span", null, "settings-icon"),
   Upload: () => React.createElement("span", null, "upload-icon"),
   Zap: () => React.createElement("span", null, "zap-icon"),
+}));
+
+vi.mock("@subboost/ui/components/ui/dropdown-menu", () => ({
+  DropdownMenu: "div",
+  DropdownMenuTrigger: ({ children }: any) => children,
+  DropdownMenuContent: "div",
+  DropdownMenuItem: (props: any) => {
+    mocks.menuItems.push(props);
+    return props.children;
+  },
 }));
 
 vi.mock("@subboost/ui/components/ui/button", () => ({
@@ -124,6 +140,7 @@ vi.mock("@subboost/ui/product/preview/rule-priority-preview", () => ({
 }));
 
 vi.mock("@subboost/ui/product/home/unsaved-prompt", () => ({
+  DraftStatus: () => "已保存",
   UnsavedPrompt: () => React.createElement("div", null, "unsaved-prompt"),
 }));
 
@@ -150,6 +167,10 @@ vi.mock("@subboost/ui/product/interactions", () => ({
 }));
 
 import { HomeLayout } from "./home-layout";
+
+function toolbarButton(name: string) {
+  return mocks.buttons.find(button => button["aria-label"] === name || renderToStaticMarkup(button.children).includes(name));
+}
 
 function createSubscription(overrides: Record<string, unknown> = {}) {
   return {
@@ -193,7 +214,8 @@ const baseProps = {
   generatedYaml: "",
   generatedYamlError: null,
   configLoading: false,
-  hasValidSources: false,
+  canGenerate: false,
+  firstImport: false,
   handleGenerate: vi.fn(),
   handleDownload: vi.fn(),
   subscription: createSubscription(),
@@ -203,6 +225,7 @@ describe("HomeLayout", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.buttons = [];
+    mocks.menuItems = [];
     mocks.jumps.clear();
     mocks.tabs = [];
     mocks.links = [];
@@ -219,6 +242,7 @@ describe("HomeLayout", () => {
       React.createElement(HomeLayout, {
         ...baseProps,
         showAiColumn: true,
+        firstImport: true,
         subscription,
         noticeSlot: "notice-slot",
         renderAnnouncement,
@@ -231,18 +255,23 @@ describe("HomeLayout", () => {
       authChecked: false,
       user: null,
     });
-    expect(html).toContain("SubBoost");
+    expect(html).toContain("新建订阅");
+    expect(html).not.toContain("取消编辑");
     expect(html).toContain("quick-mode");
     expect(html).toContain("advanced-mode");
     expect(html).toContain("visual-graph");
     expect(html).toContain("# 请先添加订阅或节点");
     expect(html).toContain("AI 助手施工中");
+    const toolbar = html.slice(html.indexOf('role="group" aria-label="配置操作"'), html.indexOf('id="config"'));
+    for (const action of ["更多", "配置迁移", "导入并生成", "下载 YAML"]) expect(toolbar).toContain(action);
+    expect(toolbar).not.toContain("上传模板");
+    expect(toolbar).not.toContain("重新生成 YAML");
+    expect(toolbar).not.toContain("生成订阅链接");
+    expect(html).not.toContain("<footer");
     expect(html).toContain("notice-slot");
     expect(html).toContain("save-requirement-slot");
     expect(html).toContain("subscription-dialog");
-    expect(mocks.buttons[0]).toMatchObject({ disabled: true });
-    expect(mocks.buttons[1]).toMatchObject({ disabled: true });
-    expect(mocks.buttons[2]).toMatchObject({ disabled: true });
+    for (const name of ["导入并生成", "下载 YAML"]) expect(toolbarButton(name)).toMatchObject({ disabled: true });
     expect(mocks.quickMode.templateUpload).toBeNull();
     expect(mocks.subscriptionDialog).toMatchObject({
       open: false,
@@ -257,6 +286,24 @@ describe("HomeLayout", () => {
     });
   });
 
+  it("switches the primary action from import to creating a link once the draft is ready", () => {
+    const props = { ...baseProps, firstImport: true, canGenerate: true };
+    const render = (options: Partial<React.ComponentProps<typeof HomeLayout>>) => renderToStaticMarkup(React.createElement(HomeLayout, { ...props, ...options }));
+    render({});
+    expect(toolbarButton("导入并生成").disabled).toBe(false);
+    toolbarButton("导入并生成").onClick();
+    expect(props.handleGenerate).toHaveBeenCalledWith("quick");
+    render({ configLoading: true });
+    expect(toolbarButton("导入中").disabled).toBe(true);
+
+    const html = render({ firstImport: false, authChecked: true, generatedYaml: "mode: rule" });
+    expect(html).not.toContain("导入并生成");
+    expect(html).toContain("重新生成 YAML");
+    toolbarButton("生成订阅链接").onClick();
+    expect(props.subscription.handleGenerateSubscription).toHaveBeenCalledWith("quick");
+    expect(render({ firstImport: false, isLoadingEditingSubscription: true, editSubscriptionId: "sub-1" })).toContain("加载订阅中");
+  });
+
   it("wires advanced edit actions, upload tracking, and YAML preview", () => {
     const handleGenerate = vi.fn();
     const handleDownload = vi.fn();
@@ -268,7 +315,7 @@ describe("HomeLayout", () => {
     });
     const user = baseUser;
 
-    renderToStaticMarkup(
+    const html = renderToStaticMarkup(
       React.createElement(HomeLayout, {
         ...baseProps,
         user,
@@ -280,12 +327,12 @@ describe("HomeLayout", () => {
           autoUpdateInterval: 86400,
           smartNodeMatchingEnabled: true,
         },
-        isLoadingEditingSubscription: true,
+        isLoadingEditingSubscription: false,
         editSubscriptionId: "sub-1",
         generatedYaml: "mixed-port: 7890",
         generatedYamlError: null,
-        configLoading: true,
-        hasValidSources: true,
+        configLoading: false,
+        canGenerate: true,
         handleGenerate,
         handleDownload,
         subscription,
@@ -299,11 +346,17 @@ describe("HomeLayout", () => {
     expect(mocks.interactions.modeChanged).toHaveBeenCalledWith({ mode: "quick" });
     expect(mocks.yamlHighlight).toMatchObject({ content: "mixed-port: 7890" });
 
-    mocks.buttons[0].onClick();
-    mocks.buttons[1].onClick();
-    mocks.buttons[2].onClick();
-    mocks.buttons[3].onClick();
+    expect(toolbarButton("重新生成 YAML")).toBeUndefined();
+    const refresh = mocks.menuItems.find(item => renderToStaticMarkup(item.children).includes("重新生成 YAML"));
+    expect(refresh.disabled).toBe(false);
+    refresh.onSelect();
+    toolbarButton("下载 YAML").onClick();
+    toolbarButton("保存订阅").onClick();
+    mocks.links[0].onClick();
 
+    expect(html).toContain('aria-label="取消编辑"');
+    expect(html).toContain("Existing subscription");
+    expect(html).toContain("保存订阅");
     expect(handleGenerate).toHaveBeenCalledWith("advanced");
     expect(onTemplateUploadOpen).toHaveBeenCalled();
     expect(mocks.interactions.templateUploadOpened).toHaveBeenCalledWith({ entry: "home" });
@@ -325,6 +378,25 @@ describe("HomeLayout", () => {
         requireIntegerHours: true,
       },
     });
+  });
+
+  it("keeps cancel next to the loaded subscription and exits without saving", () => {
+    const subscription = createSubscription({ isEditingExistingSubscription: true });
+    const html = renderToStaticMarkup(React.createElement(HomeLayout, {
+      ...baseProps, subscription, user: baseUser, authChecked: true, editSubscriptionId: "sub-1",
+      editingSubscription: {
+        id: "sub-1", token: "test", name: "我的示例", autoUpdateInterval: null, smartNodeMatchingEnabled: true,
+      },
+    }));
+    expect(html).toMatch(/取消编辑.*我的示例.*已保存.*更多.*保存订阅/);
+    vi.stubGlobal("window", { location: { href: "" } });
+    try {
+      toolbarButton("取消编辑").onClick();
+      expect(window.location.href).toBe("/?newSubscription=1");
+      expect(subscription.handleGenerateSubscription).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("follows editor navigation and locates a rule without retaining a stale selection", () => {
@@ -379,6 +451,14 @@ describe("HomeLayout", () => {
       expect(mocks.advancedMode.section).toBe("nodes");
       mocks.advancedMode.onSelectNode("Alpha");
       expect(render()).toContain('aria-current="true"');
+      expect(mocks.tabs[1].value).toBe("visual");
+      mocks.advancedMode.onSelectNode("Alpha", "yaml");
+      render();
+      expect(mocks.tabs[1].value).toBe("yaml");
+      expect(mocks.yamlHighlight.nodeRequest).toBe(1);
+      mocks.advancedMode.onSelectNode("Alpha", "yaml");
+      render();
+      expect(mocks.yamlHighlight.nodeRequest).toBe(2);
       mocks.tabs[1].onValueChange("yaml");
       expect(render()).toContain("只读");
       expect(mocks.yamlHighlight).toMatchObject({ focusSection: "proxies", focusNode: "Alpha" });
@@ -408,7 +488,7 @@ describe("HomeLayout", () => {
         ...baseProps,
         generatedYaml: "bad yaml",
         generatedYamlError: "dns is invalid",
-        hasValidSources: true,
+        canGenerate: true,
       })
     );
 
