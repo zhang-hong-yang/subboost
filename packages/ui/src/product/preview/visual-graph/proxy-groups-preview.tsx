@@ -16,6 +16,7 @@ import {
 import type { ProxyGroupGroupType } from "@subboost/core/types/config";
 import { splitLeadingEmoji } from "@subboost/core/proxy-group-name";
 import { GroupRuleList } from "../../converter/group-order-list";
+import { LocateButton } from "../../converter/row-locator";
 import { cn } from "@subboost/ui/lib/utils";
 
 export type VisualDisplayGroup = {
@@ -159,19 +160,16 @@ export function ProxyGroupsPreview({
 
   return (
     <div className="@container space-y-1.5">
-      {!groupsOnly && (
-        <p className="pb-1 text-xs leading-5 text-fg-60">
-          拖动组名旁的手柄调整代理组顺序，拖动组内规则调整匹配优先级。
-          {displayGroups.some((group) => group.rules.some((rule) => rule.order)) && "组内编号对应 YAML 的全局规则顺序。"}
-        </p>
+      {!groupsOnly && displayGroups.some((group) => group.rules.some((rule) => rule.order)) && (
+        <p className="pb-1 text-xs leading-5 text-fg-60">组内编号对应 YAML 的全局规则顺序。</p>
       )}
       {displayGroups.map((group, index) => {
         const isExpanded = expandedGroups.has(group.id);
         const hasRules = group.rules.length > 0;
         const isDialerGroup = group.category === "dialer";
-        const canReorderGroups = displayGroups.length > 1;
-        const isDragging = draggingGroupId === group.id;
-        const isDragOver = dragOverGroup?.id === group.id;
+        const canReorderGroups = groupsOnly && displayGroups.length > 1;
+        const isDragging = canReorderGroups && draggingGroupId === group.id;
+        const isDragOver = canReorderGroups && dragOverGroup?.id === group.id;
         const dragOverPosition = isDragOver ? dragOverGroup?.position : null;
         const relayNodes = group.dialer?.relayNodes || [];
         const targetNodes = group.dialer?.targetNodes || [];
@@ -251,13 +249,13 @@ export function ProxyGroupsPreview({
                 onSetDraggingGroupId(null);
               }}
               onDragLeave={() => {
-                if (dragOverGroup?.id === group.id) onSetDragOverGroup(null);
+                if (isDragOver) onSetDragOverGroup(null);
               }}
               className={cn(
                 "w-full flex items-center gap-2 p-2 text-left",
               )}
             >
-              <button
+              {groupsOnly ? <button
                 type="button"
                 draggable={canReorderGroups}
                 disabled={!canReorderGroups}
@@ -328,7 +326,9 @@ export function ProxyGroupsPreview({
                   ))}
                 </span>
                 <span className="font-mono text-[11px] tabular-nums">{index + 1}</span>
-              </button>
+              </button> : (
+                <span className="min-w-5 text-center font-mono text-[11px] tabular-nums text-fg-60">{index + 1}</span>
+              )}
 
               <button
                 type="button"
@@ -376,6 +376,7 @@ export function ProxyGroupsPreview({
                 )}
               </span>
               </button>
+              {groupsOnly && <LocateButton kind="代理组" id={group.id} group={group.name} to="editor" label={`代理组 ${group.name}`} />}
             </div>
 
             {isDialerGroup && (
@@ -410,7 +411,7 @@ export function ProxyGroupsPreview({
                   <DialerArrow preferVertical={preferVerticalDialerLayout} />
                   <DialerStep preferVertical={preferVerticalDialerLayout}>
                     <span className="px-2 py-1 rounded bg-ink/5 text-fg-70 text-[10px] whitespace-nowrap">
-                      谷歌服务
+                      目标服务
                     </span>
                   </DialerStep>
                 </div>
@@ -419,7 +420,7 @@ export function ProxyGroupsPreview({
 
             {isExpanded && hasRules && (
               <div className="border-t border-ink/10 p-2 space-y-1">
-                <GroupRuleList target={group.name} preview>
+                <GroupRuleList target={group.name} locateIn={isDialerGroup || group.id.startsWith("name:") ? "规则" : "组内规则"}>
                   {group.rules.map((rule, index) => (
                     <div
                       key={rule.order ? `order:${rule.order}` : `${rule.id}:${index}`}

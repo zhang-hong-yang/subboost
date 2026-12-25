@@ -27,6 +27,7 @@ import { resolveProxyGroupModuleName } from "@subboost/core/proxy-group-name";
 import { resolveNodeNameFilter } from "@subboost/core/subscription/node-name-filter";
 import { useConfigStore, type RuleSetDraft } from "@subboost/ui/store/config-store";
 import { GroupOrderList } from "../../group-order-list";
+import { RevealRow } from "../../row-locator";
 import { reorderRuleSlots } from "../../use-rule-ordering";
 import { getGeneratedConfigPreview } from "@subboost/ui/store/config-store/generated-policy-targets";
 import {
@@ -35,7 +36,7 @@ import {
 } from "./proxy-group-rule-targets";
 import { ProxyGroupsCustomGroupsPanel } from "./proxy-groups-custom-groups-panel";
 import { ProxyGroupsCustomRoutingRules } from "./proxy-groups-custom-routing-rules";
-import { ProxyGroupAdvancedPanel } from "./proxy-group-advanced-panel";
+import { ProxyGroupMemberEditor } from "./proxy-group-member-editor";
 import { buildProxyGroupName, parseProxyGroupNameDraft, type ProxyGroupNameDraft } from "./proxy-group-name-editor";
 import { ProxyGroupsModuleCard } from "./proxy-groups-module-card";
 import { GroupAdvancedSettingsDialog } from "./group-advanced-settings-dialog";
@@ -476,15 +477,13 @@ export function ProxyGroupsCategories({ matchingNames }: { matchingNames?: Set<s
         }
         advancedMode={proxyGroupAdvancedModeEnabled}
         nodeCount={generatedProxyGroupNodeCounts.get(display.full) ?? 0}
-        renderAdvancedContent={(rulesContent, rulesCount) => (
-          <ProxyGroupAdvancedPanel
+        memberEditor={
+          <ProxyGroupMemberEditor
             target={{ kind: "module", id: module.id, name: display.full }}
             advanced={advancedConfig}
             onChange={(patch) => updateProxyGroupAdvanced(module.id, patch)}
-            rulesCount={rulesCount}
-            rulesContent={rulesContent}
           />
-        )}
+        }
       />
     );
   };
@@ -541,6 +540,13 @@ export function ProxyGroupsCategories({ matchingNames }: { matchingNames?: Set<s
 
   return (
     <>
+      <RevealRow side="editor" onReveal={({ kind, group }) => {
+        if (!group) return;
+        setByCategory(false);
+        if (kind !== "组内规则") return;
+        const mod = PROXY_GROUP_MODULES.find((item) => resolveModuleDisplayName(item).full === group);
+        if (mod) setExpandedModuleRules((prev) => new Set(prev).add(mod.id));
+      }} />
       <div hidden={Boolean(matchingNames)} className="grid grid-cols-[minmax(0,1fr)_96px] gap-3">
         <div className="min-w-0 space-y-1">
           <div className={PROXY_GROUP_SECTION_LABEL_ROW_CLASS}>
@@ -555,13 +561,13 @@ export function ProxyGroupsCategories({ matchingNames }: { matchingNames?: Set<s
         </div>
         <div className="min-w-0 space-y-1">
           <div className={PROXY_GROUP_SECTION_LABEL_ROW_CLASS}>
-            <p className="text-xs text-amber-300">高级模式</p>
+            <p className="text-xs text-amber-300" title="开启后，可在各代理组中管理成员和筛选条件">成员编辑</p>
           </div>
           <div className="flex h-9 w-full items-center justify-center gap-1 rounded-md border border-ink/10 bg-ink/5 px-2">
             <span className="text-[10px] text-fg-65">
               {proxyGroupAdvancedModeEnabled ? "已开启" : "未开启"}
             </span>
-            <Switch checked={proxyGroupAdvancedModeEnabled} onCheckedChange={setProxyGroupAdvancedModeEnabled} aria-label="高级模式" />
+            <Switch checked={proxyGroupAdvancedModeEnabled} onCheckedChange={setProxyGroupAdvancedModeEnabled} aria-label="成员编辑" />
           </div>
         </div>
       </div>

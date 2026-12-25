@@ -83,6 +83,7 @@ function callSetter<T>(initial: T) {
 function makeProps(overrides: Partial<React.ComponentProps<typeof NodeManagementNodeList>> = {}) {
   return {
     drag: { draggingId: null, overId: null, handleProps: vi.fn(), rowProps: vi.fn() },
+    onInspect: vi.fn(),
     nodes: [plainNode],
     deletedMarkedNodes: [],
     visibleNodes: [plainNode],

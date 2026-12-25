@@ -170,6 +170,18 @@ describe("UI component coverage: proxy-group categories", () => {
     mocks.confirmDialog.mockResolvedValue(true);
   });
 
+  it("returns to output order and expands the preset only for a nested rule", () => {
+    const { tree } = renderCategories({ 5: true });
+    const reveal = collectElements(tree, (el) => !!el.props.onReveal)[0].props.onReveal;
+    const group = PROXY_GROUP_MODULES.find((item) => item.id === "auto")!.name;
+    reveal({ kind: "代理组", group });
+    expect(reactState.setters[5]).toHaveBeenCalledWith(false);
+    reveal({ kind: "组内规则", group: "Custom" });
+    expect(reactState.setters[3]).not.toHaveBeenCalled();
+    reveal({ kind: "组内规则", group });
+    expect(reactState.setters[3].mock.results[0].value).toContain("auto");
+  });
+
   it("keeps filtered groups in their original positions when moving visible groups by keyboard", () => {
     mocks.store.enabledProxyGroups = ["auto"];
     const auto = PROXY_GROUP_MODULES.find((group) => group.id === "auto")!.name;

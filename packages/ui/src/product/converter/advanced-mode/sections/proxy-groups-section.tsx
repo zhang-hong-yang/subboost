@@ -2,6 +2,7 @@
 
 import { Fragment, useState } from "react";
 import { GroupRuleOrderProvider } from "../../group-rule-order-provider";
+import { RevealRow } from "../../row-locator";
 import { Layers, Search } from "lucide-react";
 import { Badge } from "@subboost/ui/components/ui/badge";
 import { Input } from "@subboost/ui/components/ui/input";
@@ -28,6 +29,9 @@ export function ProxyGroupsSection() {
 
   return (
     <div>
+      <RevealRow side="editor" onReveal={({ group }) => {
+        if (group && matchingNames && !matchingNames.has(group)) setSearch("");
+      }} />
       <SectionHeader
         icon={Layers}
         title="分流代理组"

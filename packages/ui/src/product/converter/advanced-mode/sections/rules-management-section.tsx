@@ -10,6 +10,7 @@ import { Switch } from "@subboost/ui/components/ui/switch";
 import type { GeneratedRuleEntry } from "@subboost/core/generator/rules";
 import { useRowDrag } from "@subboost/ui/product/converter/use-row-drag";
 import { useRuleOrdering } from "@subboost/ui/product/converter/use-rule-ordering";
+import { LocateButton, RevealRow } from "../../row-locator";
 import { RuleSetPreviewButton } from "./rule-set-preview";
 import { CustomRuleDialog } from "./custom-rule-dialog";
 import { SectionHeader } from "../section-header";
@@ -102,6 +103,9 @@ export function RulesManagementSection({ onLocateRule }: { onLocateRule: (index:
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <RevealRow side="editor" onReveal={({ kind, id }) => {
+        if (kind === "规则" && query && !visibleRules.some(({ entry }) => entry.key === id)) setSearch("");
+      }} />
       {editingKey && <CustomRuleDialog ruleKey={editingKey} onClose={() => setEditingKey(null)} />}
       <SectionHeader
         icon={ListOrdered}
@@ -226,7 +230,8 @@ export function RulesManagementSection({ onLocateRule }: { onLocateRule: (index:
                     </div>
                   </div>
 
-                  <div className="flex min-h-8 shrink-0 items-center justify-end gap-1">
+                  <div className="flex min-h-8 shrink-0 flex-wrap items-center justify-end gap-1 @sm:flex-nowrap">
+                    <LocateButton kind="规则" id={entry.key} to="preview" label={`第 ${index + 1} 条规则`} />
                     {entry.kind === "custom-rule" && (
                       <IconButton
                         label={`编辑自定义规则 ${entry.summary}`}
@@ -246,10 +251,10 @@ export function RulesManagementSection({ onLocateRule }: { onLocateRule: (index:
                       variant="ghost"
                       disabled={!canLocate}
                       onClick={() => onLocateRule(index)}
-                      className="mr-auto h-8 w-auto gap-1 rounded-lg px-2 text-[11px] text-fg-60 hover:text-indigo-300"
+                      className="mr-auto h-8 w-7 gap-1 rounded-lg text-[11px] text-fg-60 hover:text-indigo-300 @lg:w-auto @lg:px-2"
                     >
                       <FileCode2 className="h-4 w-4" />
-                      <span className="@sm:hidden @lg:inline">YAML</span>
+                      <span className="hidden @lg:inline">YAML</span>
                     </IconButton>
                     <IconButton
                       label={match ? "MATCH 固定在最后" : `${locked ? "解锁" : "锁定"}第 ${index + 1} 条规则的位置`}
@@ -282,7 +287,7 @@ export function RulesManagementSection({ onLocateRule }: { onLocateRule: (index:
                       aria-label={`${entry.summary} 的${allRulesMode || !canEditOrder ? "全局序号" : "自定义顺序"}`}
                       title={allRulesMode || !canEditOrder ? "全局序号（1=最前）" : "自定义规则顺序（1=最前）"}
                       disabled={!canEditOrder}
-                      className="h-8 w-12 shrink-0 rounded-lg border-ink/10 bg-ink/10 px-1 text-center text-xs disabled:cursor-not-allowed disabled:opacity-50"
+                      className="h-8 w-10 shrink-0 rounded-lg border-ink/10 bg-ink/10 px-1 text-center text-xs disabled:cursor-not-allowed disabled:opacity-50 @sm:w-12"
                     />
                     <div className="flex @sm:flex-col">
                       <IconButton
@@ -290,7 +295,7 @@ export function RulesManagementSection({ onLocateRule }: { onLocateRule: (index:
                         variant="ghost"
                         onClick={() => moveRule(entry.key, "up")}
                         disabled={!canMoveUp}
-                        className="h-8 w-8 rounded-md text-fg-60 hover:text-emerald-300 disabled:opacity-30 @sm:h-6 @sm:w-6"
+                        className="h-8 w-6 rounded-md text-fg-60 hover:text-emerald-300 disabled:opacity-30 @sm:h-6"
                       >
                         <ArrowUp className="h-3 w-3" />
                       </IconButton>
@@ -299,7 +304,7 @@ export function RulesManagementSection({ onLocateRule }: { onLocateRule: (index:
                         variant="ghost"
                         onClick={() => moveRule(entry.key, "down")}
                         disabled={!canMoveDown}
-                        className="h-8 w-8 rounded-md text-fg-60 hover:text-emerald-300 disabled:opacity-30 @sm:h-6 @sm:w-6"
+                        className="h-8 w-6 rounded-md text-fg-60 hover:text-emerald-300 disabled:opacity-30 @sm:h-6"
                       >
                         <ArrowDown className="h-3 w-3" />
                       </IconButton>

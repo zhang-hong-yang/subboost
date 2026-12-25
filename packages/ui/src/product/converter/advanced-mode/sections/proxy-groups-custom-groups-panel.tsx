@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { GroupRuleList } from "../../group-order-list";
+import { RevealRow } from "../../row-locator";
 import { Check, Trash2 } from "lucide-react";
 import { Button } from "@subboost/ui/components/ui/button";
 import { confirmDialog } from "@subboost/ui/components/ui/confirm-dialog";
@@ -27,7 +28,7 @@ import {
   type RuleSetMoveTarget,
 } from "./proxy-group-rule-row";
 import type { ProxyGroupTypeMenuValue } from "./proxy-group-type-menu";
-import { ProxyGroupAdvancedPanel } from "./proxy-group-advanced-panel";
+import { ProxyGroupMemberEditor } from "./proxy-group-member-editor";
 import {
   buildProxyGroupName,
   parseProxyGroupNameDraft,
@@ -207,6 +208,11 @@ export function ProxyGroupsCustomGroupsPanel({
 
   return (
     <div className="space-y-2">
+      <RevealRow side="editor" onReveal={({ kind, group }) => {
+        if (kind !== "组内规则") return;
+        const custom = customProxyGroups.find((item) => item.name === group);
+        if (custom) setExpandedCustomGroups((prev) => new Set(prev).add(custom.id));
+      }} />
       {/* 新建自定义分组 */}
       <div hidden={Boolean(matchingNames)} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5">
         <div className="grid min-w-0 grid-cols-[minmax(5.75rem,1fr)_minmax(0,1.47fr)] gap-1.5">
@@ -518,8 +524,8 @@ export function ProxyGroupsCustomGroupsPanel({
                 rulesCountOverride={totalRules}
                 advancedMode={advancedMode}
                 nodeCount={nodeCount}
-                renderAdvancedContent={(content, count) => (
-                  <ProxyGroupAdvancedPanel
+                memberEditor={
+                  <ProxyGroupMemberEditor
                     target={{ kind: "custom", id: group.id, name: group.name }}
                     advanced={group.advanced || {}}
                     onChange={(patch) =>
@@ -527,10 +533,8 @@ export function ProxyGroupsCustomGroupsPanel({
                         advanced: { ...(group.advanced || {}), ...patch },
                       })
                     }
-                    rulesCount={count}
-                    rulesContent={count > 0 ? content : null}
                   />
-                )}
+                }
               />
             );
           }))}

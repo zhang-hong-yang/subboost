@@ -17,8 +17,11 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@subboost/
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@subboost/ui/components/ui/tabs";
 import { QuickMode } from "@subboost/ui/product/converter/quick-mode";
 import { AdvancedMode } from "@subboost/ui/product/converter/advanced-mode";
+import { RowLocator, type RowTarget } from "@subboost/ui/product/converter/row-locator";
 import { UnsavedPrompt } from "@subboost/ui/product/home/unsaved-prompt";
 import { VisualGraph } from "@subboost/ui/product/preview/visual-graph";
+import { NodeOutputPreview } from "@subboost/ui/product/preview/node-output-preview";
+import { DnsPreview } from "@subboost/ui/product/preview/dns-preview";
 import { RulePriorityPreview } from "@subboost/ui/product/preview/rule-priority-preview";
 import { YamlHighlight, type YamlRuleFocus } from "@subboost/ui/product/preview/diff-highlight";
 import { SubscriptionLinkDialog } from "@subboost/ui/product/home/subscription-link-dialog";
@@ -92,10 +95,21 @@ type Props = {
 const DESKTOP_PANEL_MIN_HEIGHT_CLASS = "lg:min-h-[39rem]";
 const DESKTOP_PANEL_CONTENT_MIN_HEIGHT_CLASS = "lg:min-h-[30rem]";
 
+const PREVIEWS = {
+  input: { title: "配置总览", focus: "overview" },
+  nodes: { title: "节点输出顺序", focus: "proxies" },
+  chain: { title: "中转路径", focus: "chain" },
+  proxy: { title: "代理组显示顺序", focus: "proxy-groups" },
+  rules: { title: "规则匹配顺序", focus: "rules" },
+  dns: { title: "基础与 DNS", focus: "dns" },
+} as const;
+
 type PreviewState = {
   tab: string;
-  section?: "proxy-groups" | "rules";
+  section?: keyof typeof PREVIEWS;
   focus?: YamlRuleFocus;
+  target?: RowTarget;
+  node?: string;
 };
 
 export function HomeLayout({
@@ -120,22 +134,32 @@ export function HomeLayout({
 }: Props) {
   const [configTab, setConfigTab] = React.useState<"quick" | "advanced">(editSubscriptionId ? "advanced" : "quick");
   const [preview, setPreview] = React.useState<PreviewState>({ tab: "visual" });
+  const activeSection = React.useRef<HTMLButtonElement>(null);
   const interactions = useProductInteractionAdapter();
-  const showGroups = preview.section === "proxy-groups";
-  const showRules = preview.section === "rules";
+  const section = preview.section ?? "input";
+  const { title, focus } = PREVIEWS[section];
+  const showGroups = section === "proxy";
+  const showRules = section === "rules";
+  const editable = preview.tab === "visual" && !generatedYamlError && (showGroups || showRules);
+  const locator = generatedYaml && !generatedYamlError && (showGroups || showRules) ? {
+    target: preview.target,
+    locate: (target: RowTarget) => setPreview({
+      tab: "visual", section: target.kind === "规则" ? "rules" : "proxy", node: preview.node, target,
+    }),
+  } : null;
   const handleSectionChange = (section: string) => {
-    setPreview(({ tab }) => ({
-      tab,
-      section: section === "proxy" ? "proxy-groups" : section === "rules" ? "rules" : undefined,
-    }));
+    setPreview(({ tab, node }) => ({ tab, node, section: section as keyof typeof PREVIEWS }));
   };
+  const selectNode = React.useCallback((node: string) => {
+    setPreview((current) => ({ ...current, node: node || undefined }));
+  }, []);
 
   const locateRule = (index: number) => {
     // 生成器将 rules 放在最后，每条规则独占一行。保留原文以便调序后继续定位。
     const lines = generatedYaml.split("\n");
     const start = lines.lastIndexOf("rules:");
     const line = lines[start + 1 + index];
-    if (start >= 0 && line) setPreview({ tab: "yaml", section: "rules", focus: { index, line } });
+    if (start >= 0 && line) setPreview({ tab: "yaml", section: "rules", node: preview.node, focus: { index, line } });
   };
 
   React.useEffect(() => {
@@ -150,6 +174,36 @@ export function HomeLayout({
     setPreview(({ tab }) => ({ tab }));
     interactions.modeChanged?.({ mode: nextMode });
   }, [interactions]);
+
+  const goTo = (next: keyof typeof PREVIEWS, label: string) => (
+    <Button type="button" size="sm" variant="link" className="h-7 rounded-md bg-indigo-500/10 px-2"
+      onClick={() => {
+        if (configTab === "quick") handleConfigTabChange("advanced");
+        handleSectionChange(next);
+        requestAnimationFrame(() => activeSection.current?.focus());
+      }}>
+      {label}
+    </Button>
+  );
+
+  function renderVisualPreview() {
+    if (generatedYamlError) return (
+      <div role="alert" className="flex flex-wrap items-center justify-center gap-2 p-5 text-sm">
+        基础与 DNS 配置有错误，请修正后再预览。
+        {section !== "dns" && goTo("dns", "去基础与 DNS")}
+      </div>
+    );
+    if (section === "nodes") return <NodeOutputPreview yaml={generatedYaml} selectedNode={preview.node} onSelectNode={selectNode} />;
+    if (section === "dns") return <DnsPreview yaml={generatedYaml} />;
+    if (section === "input" || section === "chain") return <VisualGraph key={section} chainOnly={section === "chain"} />;
+    // 组与规则之间来回核对时保留已展开的组。
+    return (
+      <>
+        <div hidden={showRules} className="h-full"><VisualGraph groupsOnly /></div>
+        {showRules && <RulePriorityPreview />}
+      </>
+    );
+  }
 
   const handleTemplateUploadOpen = React.useCallback(() => {
     onTemplateUploadOpen?.();
@@ -182,6 +236,7 @@ export function HomeLayout({
       {noticeSlot}
 
       {/* Main Content - Three Column Layout */}
+      <RowLocator.Provider value={locator}>
       <div className={`grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 lg:flex-1 ${DESKTOP_PANEL_MIN_HEIGHT_CLASS}`}>
         {/* Left Column - Configuration */}
         <div
@@ -239,7 +294,8 @@ export function HomeLayout({
                   value="advanced"
                   className="mt-0 data-[state=inactive]:hidden lg:absolute lg:inset-0 lg:px-1 lg:py-0.5"
                 >
-                  <AdvancedMode key={editSubscriptionId} onLocateRule={locateRule} onSectionChange={handleSectionChange} />
+                  <AdvancedMode key={editSubscriptionId} section={section} activeSectionRef={activeSection} onLocateRule={locateRule}
+                    onSectionChange={handleSectionChange} selectedNode={preview.node} onSelectNode={selectNode} />
                 </TabsContent>
               </CardContent>
               <CardFooter className="justify-center gap-2 flex-shrink-0 pt-3 flex-row flex-wrap">
@@ -283,16 +339,22 @@ export function HomeLayout({
         >
           <Tabs
             value={preview.tab}
-            onValueChange={(tab) => setPreview({ tab, section: preview.section })}
+            onValueChange={(tab) => setPreview({ tab, section, node: preview.node })}
             className={`w-full flex flex-col lg:flex-1 ${DESKTOP_PANEL_MIN_HEIGHT_CLASS}`}
           >
             <Card className={`w-full flex flex-col lg:flex-1 ${DESKTOP_PANEL_MIN_HEIGHT_CLASS}`}>
               <CardHeader className="pb-3 flex-shrink-0">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <CardTitle className="text-base lg:text-lg flex items-center gap-2" aria-live="polite">
-                    <Eye className="h-5 w-5 text-indigo-400" />
-                    {showGroups ? "代理组显示顺序" : showRules ? "规则匹配顺序" : "预览"}
-                  </CardTitle>
+                  <div className="flex items-center gap-2" aria-live="polite">
+                    <CardTitle className="text-base lg:text-lg flex items-center gap-2">
+                      <Eye className="h-5 w-5 text-indigo-400" />
+                      {title}
+                    </CardTitle>
+                    <span className={cn("rounded-md px-1.5 py-0.5 text-[11px] font-medium",
+                      editable ? "bg-emerald-500/10 text-emerald-300" : "bg-ink/5 text-fg-65")}>
+                      {editable ? "可调序" : "只读"}
+                    </span>
+                  </div>
                   <TabsList className="h-8">
                     <TabsTrigger value="yaml" className="text-xs px-3 h-6">
                       YAML
@@ -302,17 +364,21 @@ export function HomeLayout({
                     </TabsTrigger>
                   </TabsList>
                 </div>
-                {preview.section && (
-                  <p className="text-xs leading-5 text-fg-65">
-                    <code className="mr-2 rounded bg-ink/5 px-1.5 py-0.5 text-fg-85">{preview.section}</code>
-                    {showGroups ? (
-                      <>
-                        调整整组的显示顺序不会改变规则优先级。
-                        {preview.tab === "visual" && "展开后，拖动带 # 的规则会改变匹配顺序。"}
-                      </>
-                    ) : "从上往下匹配，首条命中的规则决定流量去向。都未命中时，使用末尾的 MATCH。"}
-                  </p>
-                )}
+                <div className="flex flex-wrap items-center gap-1 text-xs leading-5 text-fg-65">
+                  {section !== "input" && <code className="mr-1 rounded bg-ink/5 px-1.5 py-0.5 text-fg-85">{section === "chain" ? "dialer-proxy" : focus}</code>}
+                  {section === "input" && <>
+                    <span className="mr-1">{configTab === "quick" ? "前往高级模式编辑" : "前往对应页编辑"}</span>
+                    {goTo("nodes", "去节点")}{goTo("proxy", "去代理组")}{goTo("rules", "去规则")}
+                  </>}
+                  {section === "nodes" && <>
+                    <span>在「节点」中调序，点协议标签定位，点名称看详情。</span>
+                    {goTo("proxy", "去代理组")}
+                  </>}
+                  {section === "chain" && "在「中转」中调整中转节点和落地节点。这里只显示已生成的路径。"}
+                  {section === "dns" && "在「基础与 DNS」中修改端口、运行模式和解析设置。"}
+                  {showGroups && <span>调整整组的显示顺序不会改变规则优先级。{editable && "展开后，拖动带 # 的规则会改变匹配顺序。"}</span>}
+                  {showRules && "从上往下匹配，首条命中的规则决定流量去向。都未命中时，使用末尾的 MATCH。"}
+                </div>
               </CardHeader>
               <CardContent className={`pt-0 relative lg:flex-1 lg:overflow-hidden ${DESKTOP_PANEL_CONTENT_MIN_HEIGHT_CLASS}`}>
                 <TabsContent value="yaml" className="mt-0 data-[state=inactive]:hidden lg:absolute lg:inset-0">
@@ -332,7 +398,8 @@ export function HomeLayout({
                         </div>
                       </div>
                     ) : generatedYaml ? (
-                      <YamlHighlight content={generatedYaml} className="h-full" focusRule={preview.focus} focusSection={preview.section} />
+                      <YamlHighlight content={generatedYaml} className="h-full" focusRule={preview.focus}
+                        focusSection={focus} focusNode={section === "nodes" ? preview.node : undefined} />
                     ) : (
                       <pre className="p-4 font-mono text-xs text-fg-60 whitespace-pre">
                         {`# 请先添加订阅或节点
@@ -359,10 +426,7 @@ export function HomeLayout({
                 </TabsContent>
                 <TabsContent value="visual" className="mt-0 data-[state=inactive]:hidden lg:absolute lg:inset-0">
                   <div className="h-[clamp(420px,70vh,820px)] lg:h-full rounded-xl bg-ink/5 border border-ink/10 overflow-hidden">
-                    <div hidden={showRules} className="h-full">
-                      <VisualGraph key={preview.section ? "order" : "overview"} groupsOnly={Boolean(preview.section)} />
-                    </div>
-                    {showRules && <RulePriorityPreview />}
+                    {renderVisualPreview()}
                   </div>
                 </TabsContent>
               </CardContent>
@@ -416,6 +480,7 @@ export function HomeLayout({
         )}
       </div>
 
+      </RowLocator.Provider>
       {/* 未保存提醒 */}
       <UnsavedPrompt />
 

@@ -44,6 +44,8 @@ vi.mock("./preview/visual-graph/proxy-groups-preview", () => ({
 
 import { ProxyGroupsRulesLibrary } from "./converter/advanced-mode/sections/proxy-groups-rules-library";
 import { VisualGraph } from "./preview/visual-graph";
+import { RulePriorityPreview } from "./preview/rule-priority-preview";
+import { YamlHighlight } from "./preview/diff-highlight";
 import { RulesManagementSection } from "./converter/advanced-mode/sections/rules-management-section";
 
 describe("real routing resolution in library and preview", () => {
@@ -145,6 +147,67 @@ describe("real routing resolution in library and preview", () => {
     html = renderToStaticMarkup(React.createElement(ProxyGroupsRulesLibrary));
     expect(html).not.toContain("已启用");
     expect(html).not.toContain("已添加");
+  });
+
+  it("keeps the global YAML positions for renamed groups, literal nodes and DIRECT", () => {
+    const state = mocks.state;
+    state.customProxyGroups = [{ id: "regional", name: "Regional #2", emoji: "", groupType: "select" }];
+    state.proxyGroupNameOverrides = { select: "Main #2" };
+    state.customRules = [
+      { id: "direct", type: "DOMAIN", value: "direct.test", target: "DIRECT" },
+      { id: "group", type: "DOMAIN", value: "group.test", target: { kind: "custom", id: "regional" } },
+    ];
+    state.customRuleSets = [{ ...state.customRuleSets[0], target: "Fixture Node" }];
+    state.ruleOrder = ["custom-rule:direct", "custom-rule-set:fixture-collision-rule", "custom-rule:group"];
+    state.generatedYaml = computeGeneratedYaml(state);
+    const lines = state.generatedYaml.split("\nrules:\n")[1].trimEnd().split("\n");
+    expect(lines).toEqual([
+      "  - DOMAIN,direct.test,DIRECT",
+      "  - RULE-SET,fixture-collision-rule,Fixture Node",
+      '  - "DOMAIN,group.test,Regional #2"',
+      '  - "MATCH,🚀 Main #2"',
+    ]);
+
+    const manager = renderToStaticMarkup(React.createElement(RulesManagementSection, { onLocateRule: vi.fn() }));
+    const preview = renderToStaticMarkup(React.createElement(RulePriorityPreview));
+    const keys = [...state.ruleOrder, "special:match"];
+    expect(Array.from(preview.matchAll(/data-order-item="([^"]+)"/g), (match) => match[1])).toEqual(keys);
+    expect(Array.from(manager.matchAll(/data-rule-key="([^"]+)"/g), (match) => match[1])).toEqual(keys);
+    lines.forEach((line, index) => {
+      const rule = line.slice(4).replace(/^"|"$/g, "");
+      expect(preview).toContain(`title="${rule}"`);
+      expect(manager).toContain(`aria-label="在 YAML 中定位第 ${index + 1} 条规则" title="定位到 YAML"`);
+      const focused = renderToStaticMarkup(React.createElement(YamlHighlight, {
+        content: state.generatedYaml, focusRule: { index, line },
+      }));
+      expect(focused.split('aria-current="true"')[1].split("</div>")[0]).toContain(rule);
+    });
+  });
+
+  it.each(["DIRECT", "Fixture Node"])("only lists an overlapping preset once when routed to %s", (target) => {
+    const state = mocks.state;
+    state.customRules = [];
+    state.customRuleSets = [{ id: "wise", name: "Saved Wise", behavior: "domain", path: "geosite/wise.mrs", target }];
+    state.builtinRuleEdits = { "module:payment:wise": { target } };
+    state.generatedYaml = computeGeneratedYaml(state);
+    expect(state.generatedYaml.split("RULE-SET,wise," + target)).toHaveLength(2);
+    const graph = renderToStaticMarkup(React.createElement(VisualGraph));
+    expect(graph).toContain("Saved Wise");
+    expect(graph).not.toContain("其他规则集");
+    expect(mocks.groups.every((group) => group.rules.length === 0)).toBe(true);
+  });
+
+  it("keeps a separate preset when YAML routes the same provider to two different targets", () => {
+    const state = mocks.state;
+    state.customRules = [];
+    state.customRuleSets = [{ id: "wise", name: "Saved Wise", behavior: "domain", path: "geosite/wise.mrs", target: "Fixture Node" }];
+    state.builtinRuleEdits = { "module:payment:wise": { target: "DIRECT" } };
+    state.generatedYaml = computeGeneratedYaml(state);
+    expect(state.generatedYaml).toContain("RULE-SET,wise,DIRECT");
+    expect(state.generatedYaml).toContain("RULE-SET,wise,Fixture Node");
+    const graph = renderToStaticMarkup(React.createElement(VisualGraph));
+    expect(graph).toContain("Saved Wise");
+    expect(graph.split("其他规则集")[1]).toContain('title="DIRECT"');
   });
 
   it.each(["DIRECT", "Fixture Node"])("shows a moved preset targeting %s outside proxy groups", (target) => {

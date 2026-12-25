@@ -96,8 +96,6 @@ function renderPanel(draggingKey: string | null = null) {
       target: { kind: "custom", id: "media", name: "Media" },
       advanced: {},
       onChange,
-      rulesCount: 0,
-      rulesContent: null,
     }));
     return { html, onChange };
   } finally {

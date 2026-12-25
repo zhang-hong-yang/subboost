@@ -168,9 +168,10 @@ export function NodeManagementBulkEditDialog({
         </DialogHeader>
 
         <DialogBody className="space-y-4">
-          <div className="text-[11px] text-fg-40">
-            仅修改节点名中的 {"{name}"} 部分，不改变导入源 tag；筛选基于完整节点名（含 tag）。
-          </div>
+          <p className="text-xs leading-5 text-fg-65">
+            在全部 {nodes.length} 个有效节点中按完整名称筛选，列表搜索不影响这里的范围。
+            重命名只修改 {"{name}"} 部分，保留来源标签。
+          </p>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">

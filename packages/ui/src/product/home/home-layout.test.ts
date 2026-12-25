@@ -5,6 +5,7 @@ import type { User } from "@subboost/ui/store/user-store";
 
 const mocks = vi.hoisted(() => ({
   buttons: [] as any[],
+  jumps: new Map<string, () => void>(),
   tabs: [] as any[],
   links: [] as any[],
   quickMode: undefined as any,
@@ -78,7 +79,8 @@ vi.mock("lucide-react", () => ({
 
 vi.mock("@subboost/ui/components/ui/button", () => ({
   Button: (props: any) => {
-    mocks.buttons.push(props);
+    if (props.variant === "link") mocks.jumps.set(props.children, props.onClick);
+    else mocks.buttons.push(props);
     return React.createElement("button", props, props.children);
   },
 }));
@@ -125,7 +127,7 @@ vi.mock("@subboost/ui/product/home/unsaved-prompt", () => ({
 }));
 
 vi.mock("@subboost/ui/product/preview/visual-graph", () => ({
-  VisualGraph: () => React.createElement("div", null, "visual-graph"),
+  VisualGraph: (props: any) => React.createElement("div", null, props.chainOnly ? "chain-preview" : "visual-graph"),
 }));
 
 vi.mock("@subboost/ui/product/preview/diff-highlight", () => ({
@@ -200,6 +202,7 @@ describe("HomeLayout", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.buttons = [];
+    mocks.jumps.clear();
     mocks.tabs = [];
     mocks.links = [];
     mocks.quickMode = undefined;
@@ -357,7 +360,45 @@ describe("HomeLayout", () => {
     mocks.tabs[0].onValueChange("advanced");
     render(null);
     mocks.resetPreview();
-    expect(mocks.yamlHighlight.focusSection).toBeUndefined();
+    expect(mocks.yamlHighlight.focusSection).toBe("overview");
+  });
+
+  it("opens the requested editor from overview and limits sorting to the group and rule visual views", () => {
+    const generatedYaml = "proxies: [{name: Alpha, type: http}]\nproxy-groups: []\ndns: {enable: true}";
+    const render = (editSubscriptionId: string | null = "sub") => {
+      mocks.tabs = [];
+      return renderToStaticMarkup(React.createElement(HomeLayout, { ...baseProps, generatedYaml, editSubscriptionId }));
+    };
+    vi.stubGlobal("requestAnimationFrame", (callback: () => void) => callback());
+    try {
+      expect(render(null)).toContain("配置总览");
+      mocks.jumps.get("去节点")!();
+      expect(mocks.interactions.modeChanged).toHaveBeenCalledWith({ mode: "advanced" });
+      expect(render()).toContain("节点输出顺序");
+      expect(mocks.advancedMode.section).toBe("nodes");
+      mocks.advancedMode.onSelectNode("Alpha");
+      expect(render()).toContain('aria-current="true"');
+      mocks.tabs[1].onValueChange("yaml");
+      expect(render()).toContain("只读");
+      expect(mocks.yamlHighlight).toMatchObject({ focusSection: "proxies", focusNode: "Alpha" });
+      mocks.jumps.get("去代理组")!();
+      expect(render()).toContain("只读");
+      expect(mocks.yamlHighlight.focusNode).toBeUndefined();
+      expect(mocks.tabs[1].value).toBe("yaml");
+      mocks.tabs[1].onValueChange("visual");
+      expect(render()).toContain("可调序");
+      mocks.advancedMode.onSectionChange("chain");
+      expect(render()).toContain("chain-preview");
+      expect(mocks.yamlHighlight.focusSection).toBe("chain");
+      mocks.advancedMode.onSectionChange("dns");
+      expect(render()).toContain("启用 DNS");
+      expect(mocks.yamlHighlight.focusSection).toBe("dns");
+      mocks.advancedMode.onSectionChange("nodes");
+      mocks.advancedMode.onSelectNode("");
+      expect(render()).not.toContain('aria-current="true"');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("renders generated YAML errors instead of the preview highlighter", () => {
@@ -372,6 +413,7 @@ describe("HomeLayout", () => {
 
     expect(html).toContain("基础和 DNS 配置有错误");
     expect(html).toContain("dns is invalid");
+    expect(html).toContain("去基础与 DNS");
     expect(mocks.yamlHighlight).toBeUndefined();
   });
 

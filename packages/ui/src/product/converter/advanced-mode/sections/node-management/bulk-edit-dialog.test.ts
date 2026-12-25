@@ -167,6 +167,8 @@ describe("NodeManagementBulkEditDialog", () => {
   it("previews default normalization and commits bulk renames", () => {
     const { html, props, setters } = renderDialog();
 
+    expect(html).toContain("全部 3 个有效节点");
+    expect(html).toContain("列表搜索不影响这里的范围");
     expect(html).toContain("将修改 2");
     expect(html).toContain("[HK] Alpha One");
     expect(html).toContain("Beta Two");

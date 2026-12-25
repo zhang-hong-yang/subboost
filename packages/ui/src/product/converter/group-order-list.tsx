@@ -3,6 +3,7 @@
 import * as React from "react";
 import { GripVertical, LockKeyhole } from "lucide-react";
 import { useRowDrag } from "./use-row-drag";
+import { LocateButton } from "./row-locator";
 import type { useRuleOrdering } from "./use-rule-ordering";
 
 type Row = {
@@ -14,8 +15,12 @@ type Row = {
   hidden?: boolean;
 };
 
-export function GroupOrderList({ rows, kind, onMove }: {
+type RuleDestination = "组内规则" | "规则";
+
+export function GroupOrderList({ rows, kind, onMove, group, locateIn }: {
   rows: Row[];
+  group?: string;
+  locateIn?: RuleDestination;
   kind: "代理组" | "组内规则" | "规则";
   onMove: (keys: string[], from: string, to: string) => void;
 }) {
@@ -28,8 +33,9 @@ export function GroupOrderList({ rows, kind, onMove }: {
         key={id}
         hidden={hidden}
         data-order-item={id}
+        data-editor-row={!locateIn && kind !== "规则" ? kind : undefined}
         {...movable && drag.rowProps(id)}
-        className={`grid grid-cols-[auto_minmax(0,1fr)] gap-1 rounded-md data-[dragging=true]:opacity-50 data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-inset data-[drop-target=true]:ring-indigo-400 ${kind === "规则" ? "items-center hover:bg-ink/5 focus-within:bg-ink/5" : "items-start"}`}
+        className={`grid grid-cols-[auto_minmax(0,1fr)_auto] gap-1 rounded-md data-[dragging=true]:opacity-50 data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-inset data-[drop-target=true]:ring-indigo-400 ${kind === "规则" ? "items-center hover:bg-ink/5 focus-within:bg-ink/5" : "items-start"}`}
       >
         <button
           type="button"
@@ -49,6 +55,9 @@ export function GroupOrderList({ rows, kind, onMove }: {
           {position && <span className="font-mono text-[11px] tabular-nums">{kind !== "代理组" && "#"}{position}</span>}
         </button>
         {content}
+        <LocateButton kind={locateIn ?? kind} id={id} group={kind === "代理组" ? name : group}
+          to={locateIn || kind === "规则" ? "editor" : "preview"}
+          label={kind === "规则" ? `第 ${position} 条规则` : `${kind} ${name}`} />
       </div>
     );
   });
@@ -58,7 +67,7 @@ type RuleOrdering = Pick<ReturnType<typeof useRuleOrdering>, "entries" | "moveWi
 export const GroupRuleOrder = React.createContext<RuleOrdering | null>(null);
 
 /** Match editor rows to emitted rules. Unused presets stay below the active rules. */
-export function GroupRuleList({ target, children, preview }: { target: string; children: React.ReactNode; preview?: boolean }) {
+export function GroupRuleList({ target, children, locateIn }: { target: string; children: React.ReactNode; locateIn?: RuleDestination }) {
   const order = React.useContext(GroupRuleOrder);
   if (!order) return children;
   const cards = new Map<string, React.ReactElement>();
@@ -69,16 +78,16 @@ export function GroupRuleList({ target, children, preview }: { target: string; c
   order.entries.forEach((entry, index) => {
     if (entry.target !== target) return;
     const provider = /^RULE-SET,([^,]+),/.exec(entry.text)?.[1];
-    const key = preview ? `order:${index + 1}` : cards.has(entry.key) ? entry.key : `provider:${provider}`;
+    const key = locateIn ? `order:${index + 1}` : cards.has(entry.key) ? entry.key : `provider:${provider}`;
     const content = cards.get(key);
     if (!content) return;
     cards.delete(key);
-    rows.push({ id: entry.key, name: entry.summary, content, position: preview ? undefined : index + 1, locked: !order.isMovable(entry.key) });
+    rows.push({ id: entry.key, name: entry.summary, content, position: locateIn ? undefined : index + 1, locked: !order.isMovable(entry.key) });
   });
 
   return (
     <>
-      <GroupOrderList kind="组内规则" rows={rows} onMove={order.moveWithin} />
+      <GroupOrderList kind="组内规则" rows={rows} onMove={order.moveWithin} group={locateIn === "规则" ? undefined : target} locateIn={locateIn} />
       {Array.from(cards.values())}
     </>
   );

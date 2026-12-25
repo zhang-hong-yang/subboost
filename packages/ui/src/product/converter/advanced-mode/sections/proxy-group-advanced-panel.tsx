@@ -3,7 +3,6 @@
 import * as React from "react";
 import { Plus, X } from "lucide-react";
 import { getSourceTypeLabel } from "@subboost/ui/product/converter/source-type-info";
-import { Badge } from "@subboost/ui/components/ui/badge";
 import { Button } from "@subboost/ui/components/ui/button";
 import { ChoiceChip, ChoiceGroup } from "@subboost/ui/components/ui/choice-group";
 import { confirmDialog } from "@subboost/ui/components/ui/confirm-dialog";
@@ -122,20 +121,17 @@ function DragHandle() {
 }
 
 const ADVANCED_PANEL_TITLE_CLASS = "mb-2 block text-[11px] font-medium text-fg-50";
-const ADVANCED_PANEL_TITLE_ROW_CLASS = "mb-2 flex min-h-5 items-center gap-2";
 
 export function ProxyGroupAdvancedPanel({
   target,
   advanced,
   onChange,
-  rulesCount,
-  rulesContent,
+  query = "",
 }: {
   target: AdvancedTarget;
   advanced: ProxyGroupAdvancedConfig;
   onChange: (patch: Partial<ProxyGroupAdvancedConfig>) => void;
-  rulesCount: number;
-  rulesContent: React.ReactNode;
+  query?: string;
 }) {
   const {
     nodes,
@@ -189,9 +185,9 @@ export function ProxyGroupAdvancedPanel({
   const previewCustomProxyGroups = React.useMemo(() => {
     if (target.kind !== "custom") return customProxyGroups;
     return customProxyGroups.map((group) =>
-      group.id === target.id && group.enabled === false ? { ...group, enabled: true } : group,
+      group.id === target.id ? { ...group, advanced, enabled: true } : group,
     );
-  }, [customProxyGroups, target.id, target.kind]);
+  }, [advanced, customProxyGroups, target.id, target.kind]);
 
   const activeNodes = React.useMemo(
     () => effectiveNodes.filter((node) => !isSubscriptionInfoNodeName(node.name)),
@@ -217,7 +213,7 @@ export function ProxyGroupAdvancedPanel({
       testInterval,
       customProxyGroups: previewCustomProxyGroups,
       customRuleSets,
-      proxyGroupAdvanced,
+      proxyGroupAdvanced: target.kind === "module" ? { ...proxyGroupAdvanced, [target.id]: advanced } : proxyGroupAdvanced,
       builtinRuleEdits,
       proxyGroupNameOverrides,
     });
@@ -228,6 +224,9 @@ export function ProxyGroupAdvancedPanel({
     testUrl,
     testInterval,
     previewCustomProxyGroups,
+    advanced,
+    target.id,
+    target.kind,
     customRuleSets,
     proxyGroupAdvanced,
     builtinRuleEdits,
@@ -275,30 +274,14 @@ export function ProxyGroupAdvancedPanel({
     const included = new Set(includedMembers.map((member) => member.key));
     return candidateMembers.filter((member) => !included.has(member.key));
   }, [candidateMembers, includedMembers]);
-  const nodeMembers = React.useMemo(
-    () => candidateMembers.filter(isNodeMember),
-    [candidateMembers],
-  );
-  const includedNodeMembers = React.useMemo(
-    () => includedMembers.filter(isNodeMember),
-    [includedMembers],
-  );
-  const excludedNodeMembers = React.useMemo(
-    () => excludedMembers.filter(isNodeMember),
-    [excludedMembers],
-  );
-  const proxyGroupMembers = React.useMemo(
-    () => candidateMembers.filter(isProxyGroupMember),
-    [candidateMembers],
-  );
-  const includedProxyGroupMembers = React.useMemo(
-    () => includedMembers.filter(isProxyGroupMember),
-    [includedMembers],
-  );
-  const excludedProxyGroupMembers = React.useMemo(
-    () => excludedMembers.filter(isProxyGroupMember),
-    [excludedMembers],
-  );
+  const matches = (member: ResolvedMember) => member.name.toLowerCase().includes(query);
+  const positions = new Map(includedMembers.map((member, index) => [member.key, index + 1]));
+  const visibleIncluded = includedMembers.filter(matches);
+  const visibleExcluded = excludedMembers.filter(matches);
+  const includedNodeMembers = visibleIncluded.filter(isNodeMember);
+  const excludedNodeMembers = visibleExcluded.filter(isNodeMember);
+  const includedProxyGroupMembers = visibleIncluded.filter(isProxyGroupMember);
+  const excludedProxyGroupMembers = visibleExcluded.filter(isProxyGroupMember);
   const cycleCreatingProxyGroupKeys = React.useMemo(
     () =>
       findCycleCreatingProxyGroupKeys({
@@ -329,20 +312,18 @@ export function ProxyGroupAdvancedPanel({
       }));
   }, [activeNodes, sources]);
 
-  const moveMember = React.useCallback(
-    (fromKey: string, toKey: string) => {
-      if (fromKey === toKey) return;
-      const current = includedMembers.map((member) => member.ref);
-      const from = current.findIndex((member) => getProxyGroupMemberKey(member) === fromKey);
-      const to = current.findIndex((member) => getProxyGroupMemberKey(member) === toKey);
-      if (from < 0 || to < 0) return;
-      const next = [...current];
-      const [item] = next.splice(from, 1);
-      next.splice(to, 0, item);
-      onChange({ memberOrder: preserveFilteredMemberOrder(next) });
-    },
-    [includedMembers, onChange, preserveFilteredMemberOrder],
-  );
+  function moveMember(fromKey: string, toKey: string) {
+    if (fromKey === toKey) return;
+    const from = visibleIncluded.findIndex((member) => member.key === fromKey);
+    const to = visibleIncluded.findIndex((member) => member.key === toKey);
+    if (from < 0 || to < 0) return;
+    const visible = visibleIncluded.map((member) => member.ref);
+    const [moved] = visible.splice(from, 1);
+    visible.splice(to, 0, moved);
+    let index = 0;
+    const next = includedMembers.map((member) => matches(member) ? visible[index++] : member.ref);
+    onChange({ memberOrder: preserveFilteredMemberOrder(next) });
+  }
 
   const sourceIds = normalizeList(advanced.sourceIds);
   const regions = normalizeList(advanced.regions);
@@ -404,10 +385,10 @@ export function ProxyGroupAdvancedPanel({
     onChange(
       buildRemoveAllMembersPatch({
         advanced,
-        membersToRemove: nodeMembers,
+        membersToRemove: query ? includedNodeMembers : candidateMembers.filter(isNodeMember),
       }),
     );
-  }, [advanced, nodeMembers, onChange]);
+  }, [advanced, candidateMembers, includedNodeMembers, onChange, query]);
 
   const addAllProxyGroups = React.useCallback(() => {
     if (addableProxyGroupMembers.length > 0) {
@@ -442,10 +423,10 @@ export function ProxyGroupAdvancedPanel({
     onChange(
       buildRemoveAllMembersPatch({
         advanced,
-        membersToRemove: proxyGroupMembers,
+        membersToRemove: query ? includedProxyGroupMembers : candidateMembers.filter(isProxyGroupMember),
       }),
     );
-  }, [advanced, onChange, proxyGroupMembers]);
+  }, [advanced, candidateMembers, includedProxyGroupMembers, onChange, query]);
 
   const restoreDefaultMembers = React.useCallback(async () => {
     const confirmed = await confirmDialog({
@@ -459,140 +440,159 @@ export function ProxyGroupAdvancedPanel({
   }, [onChange]);
 
   return (
-    <div className="border-t border-ink/10">
-      <div className="grid gap-0 md:grid-cols-[1fr_1fr_1fr]">
-        <div className="p-3">
-          <div className={ADVANCED_PANEL_TITLE_CLASS}>导入源</div>
-          <div className="max-h-52 space-y-1.5 overflow-y-auto pr-1 custom-scrollbar">
-            {sourceOptions.length === 0 ? (
-              <div className="text-[11px] text-fg-35">暂无可匹配的导入源</div>
-            ) : (
-              sourceOptions.map((source) => (
-                <label key={source.id} className="flex min-w-0 items-center gap-2 text-[11px] text-fg-65">
-                  <input
-                    type="checkbox"
-                    checked={sourceIds.includes(source.id)}
-                    onChange={() => onChange({ sourceIds: toggleValue(sourceIds, source.id) })}
-                    className="h-3 w-3 accent-indigo-500"
+    <div className="space-y-3">
+      <details className="rounded-lg border border-ink/10">
+        <summary className="cursor-pointer rounded-lg bg-ink/[0.025] px-3 py-2 text-xs text-fg-75">
+          导入源、地区和正则筛选
+          <span className="ml-2 text-fg-50">
+            {sourceIds.length || regions.length || advanced.includeRegex || advanced.excludeRegex ? "已设置" : "不限"}
+          </span>
+        </summary>
+        <div className="grid gap-0 md:grid-cols-[1fr_1fr_1fr]">
+          <div className="p-3">
+            <div className={ADVANCED_PANEL_TITLE_CLASS}>导入源</div>
+            <div className="max-h-40 space-y-1.5 overflow-y-auto overscroll-contain pr-1 custom-scrollbar">
+              {sourceOptions.length === 0 ? (
+                <div className="text-[11px] text-fg-35">暂无可匹配的导入源</div>
+              ) : (
+                sourceOptions.map((source) => (
+                  <label key={source.id} className="flex min-w-0 items-center gap-2 text-[11px] text-fg-65">
+                    <input
+                      type="checkbox"
+                      checked={sourceIds.includes(source.id)}
+                      onChange={() => onChange({ sourceIds: toggleValue(sourceIds, source.id) })}
+                      className="h-3 w-3 accent-indigo-500"
+                    />
+                    <span className="truncate">{source.label}</span>
+                  </label>
+                ))
+              )}
+            </div>
+            <div className="mt-1 text-[10px] text-fg-35">不选择表示匹配所有导入源</div>
+          </div>
+
+          <div className="relative p-3 before:absolute before:bottom-3 before:left-0 before:top-3 before:w-px before:bg-ink/10">
+            <div className={ADVANCED_PANEL_TITLE_CLASS}>地区</div>
+            <ChoiceGroup label="地区筛选" className="gap-1.5">
+              {REGION_PRESETS.map((region) => {
+                const active = regions.includes(region.id);
+                return (
+                  <ChoiceChip
+                    key={region.id}
+                    label={`${region.emoji} ${region.label}`}
+                    selected={active}
+                    onClick={() => onChange({ regions: toggleValue(regions, region.id as NodeRegion) })}
+                    className={cn(
+                      "min-h-0 rounded px-2 py-1 text-[10px]",
+                      active && "border-indigo-400/40 bg-indigo-500/20 text-indigo-100",
+                    )}
                   />
-                  <span className="truncate">{source.label}</span>
-                </label>
-              ))
-            )}
+                );
+              })}
+            </ChoiceGroup>
+            <div className="mt-1 text-[10px] text-fg-35">不选择表示匹配所有地区</div>
           </div>
-          <div className="mt-1 text-[10px] text-fg-35">不选择表示匹配所有导入源</div>
-        </div>
 
-        <div className="relative p-3 before:absolute before:bottom-3 before:left-0 before:top-3 before:w-px before:bg-ink/10">
-          <div className={ADVANCED_PANEL_TITLE_CLASS}>地区</div>
-          <ChoiceGroup label="地区筛选" className="gap-1.5">
-            {REGION_PRESETS.map((region) => {
-              const active = regions.includes(region.id);
-              return (
-                <ChoiceChip
-                  key={region.id}
-                  label={`${region.emoji} ${region.label}`}
-                  selected={active}
-                  onClick={() => onChange({ regions: toggleValue(regions, region.id as NodeRegion) })}
+          <div className="relative space-y-3 p-3 before:absolute before:bottom-3 before:left-0 before:top-3 before:w-px before:bg-ink/10">
+            <FormField
+              label={<span className="text-[11px] font-medium text-fg-50">包含正则（可选）</span>}
+            >
+              <Input
+                value={advanced.includeRegex ?? ""}
+                onChange={(event) => onChange({ includeRegex: event.target.value })}
+                placeholder="例如: IEPL|专线|家宽"
+                className="h-8 border-ink/10 bg-ink/5 text-xs"
+              />
+            </FormField>
+            <FormField
+              label={<span className="text-[11px] font-medium text-fg-50">排除正则（可选）</span>}
+            >
+              <Input
+                value={advanced.excludeRegex ?? ""}
+                onChange={(event) => onChange({ excludeRegex: event.target.value })}
+                placeholder="例如: 测试|过期"
+                className="h-8 border-ink/10 bg-ink/5 text-xs"
+              />
+            </FormField>
+          </div>
+        </div>
+      </details>
+
+      <div className="grid gap-3 md:grid-cols-2">
+        <section className="min-w-0 rounded-xl border border-ink/10 p-3">
+          <ProxyGroupMemberSectionHeader
+            mode="included"
+            filtered={Boolean(query)}
+            nodeCount={includedNodeMembers.length}
+            proxyGroupCount={includedProxyGroupMembers.length}
+            onNodeAction={removeAllNodes}
+            onProxyGroupAction={removeAllProxyGroups}
+            nodeActionDisabled={includedNodeMembers.length === 0}
+            proxyGroupActionDisabled={includedProxyGroupMembers.length === 0}
+            onRestore={restoreDefaultMembers}
+            restoreDisabled={!hasMemberOverrides}
+          />
+          {visibleIncluded.length === 0 ? (
+            <div className="rounded border border-ink/10 bg-ink/[0.03] px-3 py-3 text-xs text-fg-55">
+              {query ? "没有匹配的已启用成员" : "暂无已启用成员"}
+            </div>
+          ) : (
+            <div role="list" aria-label="已启用成员" className="max-h-52 space-y-1 overflow-y-auto overscroll-contain pr-1 custom-scrollbar md:h-[min(42dvh,24rem)] md:max-h-none">
+              {visibleIncluded.map((member, index) => (
+                <div
+                  key={member.key}
+                  role="listitem"
+                  draggable
+                  onDragStart={() => setDraggingKey(member.key)}
+                  onDragOver={(event) => event.preventDefault()}
+                  onDrop={() => {
+                    if (draggingKey) moveMember(draggingKey, member.key);
+                    setDraggingKey(null);
+                  }}
+                  onDragEnd={() => setDraggingKey(null)}
                   className={cn(
-                    "min-h-0 rounded px-2 py-1 text-[10px]",
-                    active && "border-indigo-400/40 bg-indigo-500/20 text-indigo-100",
+                    "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded border border-ink/10 bg-ink/[0.04] px-2 py-1.5 text-xs",
+                    draggingKey === member.key && "opacity-50",
                   )}
-                />
-              );
-            })}
-          </ChoiceGroup>
-          <div className="mt-1 text-[10px] text-fg-35">不选择表示匹配所有地区</div>
-        </div>
-
-        <div className="relative space-y-3 p-3 before:absolute before:bottom-3 before:left-0 before:top-3 before:w-px before:bg-ink/10">
-          <FormField
-            label={<span className="text-[11px] font-medium text-fg-50">包含正则（可选）</span>}
-          >
-            <Input
-              value={advanced.includeRegex ?? ""}
-              onChange={(event) => onChange({ includeRegex: event.target.value })}
-              placeholder="例如: IEPL|专线|家宽"
-              className="h-8 border-ink/10 bg-ink/5 text-xs"
-            />
-          </FormField>
-          <FormField
-            label={<span className="text-[11px] font-medium text-fg-50">排除正则（可选）</span>}
-          >
-            <Input
-              value={advanced.excludeRegex ?? ""}
-              onChange={(event) => onChange({ excludeRegex: event.target.value })}
-              placeholder="例如: 测试|过期"
-              className="h-8 border-ink/10 bg-ink/5 text-xs"
-            />
-          </FormField>
-        </div>
-      </div>
-
-      <div className="mx-3 h-px bg-ink/10" />
-
-      <div className="p-3">
-        <ProxyGroupMemberSectionHeader
-          mode="included"
-          nodeCount={includedNodeMembers.length}
-          proxyGroupCount={includedProxyGroupMembers.length}
-          onNodeAction={removeAllNodes}
-          onProxyGroupAction={removeAllProxyGroups}
-          nodeActionDisabled={includedNodeMembers.length === 0}
-          proxyGroupActionDisabled={includedProxyGroupMembers.length === 0}
-          onRestore={restoreDefaultMembers}
-          restoreDisabled={!hasMemberOverrides}
-        />
-        {includedMembers.length === 0 ? (
-          <div className="rounded border border-ink/10 bg-ink/[0.03] px-3 py-3 text-[11px] text-fg-35">
-            暂无已启用成员
-          </div>
-        ) : (
-          <div role="list" className="max-h-52 space-y-1 overflow-y-auto pr-1 custom-scrollbar">
-            {includedMembers.map((member) => (
-              <div
-                key={member.key}
-                role="listitem"
-                draggable
-                onDragStart={() => setDraggingKey(member.key)}
-                onDragOver={(event) => event.preventDefault()}
-                onDrop={() => {
-                  if (draggingKey) moveMember(draggingKey, member.key);
-                  setDraggingKey(null);
-                }}
-                onDragEnd={() => setDraggingKey(null)}
-                className={cn(
-                  "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded border border-ink/10 bg-ink/[0.04] px-2 py-1.5 text-xs",
-                  draggingKey === member.key && "opacity-50",
-                )}
-              >
-                <span className="flex h-5 w-4 cursor-grab items-center justify-center">
-                  <DragHandle />
-                </span>
-                <div className="min-w-0">
-                  <div className="truncate text-fg-75" title={memberLabel(member)}>
-                    {memberLabel(member)}
-                  </div>
-                  <div className="text-[10px] text-fg-35">{memberKindLabel(member)}</div>
-                </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 px-2 text-fg-35 hover:text-red-300"
-                  title="排除"
-                  onClick={() => disableMember(member)}
                 >
-                  <X className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <div className="mt-3">
+                  <button type="button" className="flex w-6 cursor-grab flex-col items-center gap-0.5 rounded text-[10px] tabular-nums text-fg-60 focus-visible:ring-2 focus-visible:ring-indigo-400"
+                    aria-label={`调整成员顺序 ${member.name}`}
+                    title="拖动或使用上下方向键调整顺序"
+                    onKeyDown={(event) => {
+                      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+                      event.preventDefault();
+                      const next = visibleIncluded[index + (event.key === "ArrowUp" ? -1 : 1)];
+                      if (next) moveMember(member.key, next.key);
+                    }}>
+                    <DragHandle />
+                    {positions.get(member.key)}
+                  </button>
+                  <div className="min-w-0">
+                    <div className="truncate text-fg-75" title={memberLabel(member)}>
+                      {memberLabel(member)}
+                    </div>
+                    <div className="text-[10px] text-fg-55">{memberKindLabel(member)}</div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-fg-35 hover:text-red-300"
+                    title="排除"
+                    aria-label={`移除成员 ${member.name}`}
+                    onClick={() => disableMember(member)}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+        <section className="min-w-0 rounded-xl border border-ink/10 p-3">
           <ProxyGroupMemberSectionHeader
             mode="excluded"
+            filtered={Boolean(query)}
             nodeCount={excludedNodeMembers.length}
             proxyGroupCount={excludedProxyGroupMembers.length}
             onNodeAction={addAllNodes}
@@ -600,46 +600,35 @@ export function ProxyGroupAdvancedPanel({
             nodeActionDisabled={excludedNodeMembers.length === 0}
             proxyGroupActionDisabled={excludedProxyGroupMembers.length === 0}
           />
-          {excludedMembers.length === 0 ? (
-            <div className="text-[11px] text-fg-35">暂无未启用成员</div>
+          {visibleExcluded.length === 0 ? (
+            <div className="rounded border border-ink/10 bg-ink/[0.03] px-3 py-3 text-xs text-fg-55">{query ? "没有匹配的未启用成员" : "暂无未启用成员"}</div>
           ) : (
-            <div className="max-h-52 overflow-y-auto pr-1 custom-scrollbar flex flex-wrap gap-1.5">
-              {excludedMembers.map((member) => {
+            <div className="max-h-52 space-y-1 overflow-y-auto overscroll-contain pr-1 custom-scrollbar md:h-[min(42dvh,24rem)] md:max-h-none">
+              {visibleExcluded.map((member) => {
+                const cycle = cycleCreatingProxyGroupKeys.has(member.key);
                 return (
                   <Button
                     key={member.key}
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="h-auto max-w-full gap-1 rounded px-2 py-1 text-[10px] text-fg-55 hover:border-emerald-400/30 hover:bg-emerald-500/10 hover:text-emerald-100"
-                    title={memberLabel(member)}
+                    className="h-auto w-full justify-start gap-2 rounded px-2 py-1.5 text-xs text-fg-75 hover:border-emerald-500/40 hover:bg-emerald-500/10"
+                    title={cycle ? "引用后会形成循环" : memberLabel(member)}
+                    disabled={cycle}
+                    aria-label={`添加成员 ${member.name}`}
                     onClick={() => enableMember(member)}
                   >
-                    <Plus className="h-3 w-3" />
-                    <span className="truncate">{memberLabel(member)}</span>
+                    <Plus className="size-4 shrink-0 text-fg-55" />
+                    <span className="min-w-0 text-left">
+                      <span className="block truncate">{memberLabel(member)}</span>
+                      <span className="block text-[10px] text-fg-55">{cycle ? "循环引用，无法添加" : memberKindLabel(member)}</span>
+                    </span>
                   </Button>
                 );
               })}
             </div>
           )}
-        </div>
-      </div>
-
-      <div className="mx-3 h-px bg-ink/10" />
-
-      <div className="p-3">
-        <div className={ADVANCED_PANEL_TITLE_ROW_CLASS}>
-          <div className="text-[11px] font-medium text-fg-50">分流规则</div>
-          <Badge variant="outline" className="ml-auto border-ink/10 bg-ink/5 text-[10px] text-fg-45">
-            {rulesCount} 条
-          </Badge>
-        </div>
-        {rulesContent}
-        {rulesCount === 0 && (
-          <div className="rounded border border-ink/10 bg-ink/[0.03] px-3 py-3 text-center text-[11px] text-fg-35">
-            还没有分流规则
-          </div>
-        )}
+        </section>
       </div>
     </div>
   );

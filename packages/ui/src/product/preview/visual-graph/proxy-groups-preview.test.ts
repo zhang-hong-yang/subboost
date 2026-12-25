@@ -95,6 +95,7 @@ function renderPreview(overrides: Partial<React.ComponentProps<typeof ProxyGroup
 
 function makeProps(overrides: Partial<React.ComponentProps<typeof ProxyGroupsPreview>> = {}) {
   return {
+    groupsOnly: true,
     displayGroups: groups,
     expandedGroups: new Set(["module:select", "custom:reject"]),
     draggingGroupId: "module:auto",
@@ -151,6 +152,20 @@ describe("ProxyGroupsPreview", () => {
     expect(html).toContain("中转节点: 1");
     expect(html).toContain("落地节点: 1");
     expect(html).toContain("稳定分配");
+  });
+
+  it("allows expanding overview cards but ignores drops even with a known group ID", () => {
+    const props = makeProps({ groupsOnly: false, dragOverGroup: null });
+    const tree = renderTree(props);
+    expect(collectElements(tree, (el) => el.props.draggable || el.props.onKeyDown)).toHaveLength(0);
+    const [first] = collectElements(tree, (el) => el.props.role === "group");
+    first.props.onDragOver({});
+    first.props.onDrop({});
+    expect(props.onSetProxyGroupOrder).not.toHaveBeenCalled();
+    expect(props.onSetDragOverGroup).not.toHaveBeenCalled();
+    const [disclosure] = collectElements(tree, (el) => el.props["aria-expanded"] === true);
+    disclosure.props.onClick();
+    expect(props.onToggleExpand).toHaveBeenCalledWith("module:select");
   });
 
   it("renders vertical dialer and empty relay/target states", () => {

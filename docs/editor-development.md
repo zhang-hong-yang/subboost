@@ -7,16 +7,30 @@
 | 要查的问题 | 代码入口 |
 | --- | --- |
 | 左侧模块切换、搜索与滚动 | [高级模式](../packages/ui/src/product/converter/advanced-mode/root.tsx) · [页面布局](../packages/ui/src/product/home/home-layout.tsx) |
+| 各编辑页对应的预览与定位 | [页面状态](../packages/ui/src/product/home/home-layout.tsx) · [节点输出](../packages/ui/src/product/preview/node-output-preview.tsx) · [基础与 DNS](../packages/ui/src/product/preview/dns-preview.tsx) · [YAML 定位](../packages/ui/src/product/preview/diff-highlight.tsx) |
 | 两侧的代理组和规则排序 | [组列表](../packages/ui/src/product/converter/group-order-list.tsx) · [规则排序](../packages/ui/src/product/converter/use-rule-ordering.ts) · [可视化预览](../packages/ui/src/product/preview/visual-graph.tsx) |
+| 成员草稿、筛选与循环引用 | [成员弹窗](../packages/ui/src/product/converter/advanced-mode/sections/proxy-group-member-editor.tsx) · [组成员面板](../packages/ui/src/product/converter/advanced-mode/sections/proxy-group-advanced-panel.tsx) |
+| 节点被哪些组直接引用 | [节点详情](../packages/ui/src/product/converter/advanced-mode/sections/node-management/node-details-dialog.tsx)按当前 YAML 的 `proxy-groups[].proxies` 查找 |
+| 新增规则的位置与冲突提示 | [手动添加规则](../packages/ui/src/product/converter/advanced-mode/sections/proxy-groups-custom-rules.tsx) · [插入位置计算](../packages/ui/src/product/converter/advanced-mode/sections/rule-insertion.ts) |
 | 预览正确，保存后重新打开却不同 | [保存订阅](../packages/ui/src/product/home/use-subscription-link.tsx) · [载入订阅](../packages/ui/src/product/home/use-editing-subscription-loader.ts) |
 | 预览和客户端下载的 YAML 不同 | [浏览器生成参数](../packages/ui/src/store/config-store/generated-yaml.ts) · [服务端生成参数](../packages/core/src/subscription/config-utils.ts) · [共用生成器](../packages/core/src/generator/index.ts) |
 | 模板导入后遗漏设置 | [模板校验](../packages/core/src/templates/config-template.ts) · [应用模板](../packages/ui/src/store/config-store/actions/template-actions.ts) · [上传模板](../packages/ui/src/templates/template-library-surface.tsx) |
 
+### 预览联动
+
+`HomeLayout` 维护当前编辑页、预览模式、选中的节点名和规则定位信息。它们仅影响界面，不写入订阅。总览和中转页允许展开查看，只有代理组页的 `VisualGraph` 接收 `groupsOnly`，启用组与组内规则调序。全局规则预览使用独立的 `RulePriorityPreview`。
+
+节点和 DNS 预览从[生成结果](../packages/ui/src/store/config-store/generated-policy-targets.ts)读取，不按导入顺序推断。节点只统计 `proxy-groups[].proxies` 中的直接引用。改动 [YAML 序列化](../packages/core/src/generator/yaml.ts)时，需同步验证单行节点的名称、转义字符和 `dialer-proxy` 定位。用超过 50 个节点的模拟订阅测试跨页选中，确认只滚动列表，页面位置和配置内容不变。
+
+[双向定位](../packages/ui/src/product/converter/row-locator.tsx)按行类型和代理组 ID 或规则键匹配。两侧高亮同一项，只有目标侧滚动并接收键盘焦点。`RevealRow` 在收到新定位请求时处理搜索和折叠，避免干扰后续手动操作。回归时从「全部分类」和筛选结果分别定位预设组、自定义组与组内规则，再从预览定位锁定项和 MATCH。确认调序后仍能定位，单独定位不改变生成的 YAML。
+
 ### 排序与锁
 
-- `proxyGroupOrder` 决定客户端 `proxy-groups` 的排列。`ruleOrder` 决定 `rules` 的匹配优先级。展开代理组后调序使用同一份规则顺序，只移动本组可调整的 `RULE-SET`。
+- `proxyGroupOrder` 决定客户端 `proxy-groups` 的排列。`ruleOrder` 决定 `rules` 的匹配优先级。展开代理组后调序使用同一份规则顺序，只移动本组可调整的规则，包含指向该组的手写规则。
 - `lockedRuleKeys` 随订阅保存。重排时按规则键跳过锁定位置，增删规则后序号可能变化。`MATCH` 始终排在末尾。客户端 YAML 只包含最终顺序，无需解析锁定信息。
 - 节点搜索后，拖动和方向键只重排可见节点，输入序号则按完整节点列表移动。规则的 `#` 始终是全局位置，数字输入框的计数范围取决于「调整所有规则顺序」开关。
+
+单条规则的插入预览将草稿传给共用规则生成器，按生成结果计算序号，不写入订阅。新增 `DOMAIN` 或 `DOMAIN-SUFFIX` 时，只查找较早的手写 `DOMAIN`、`DOMAIN-SUFFIX` 和 `DOMAIN-KEYWORD`。若首条覆盖规则去向不同则显示提示。选择提前插入时保留其他已锁定的位置。远程规则集和批量导入不做这项冲突检查。
 
 ### 健康检查
 
@@ -64,4 +78,6 @@ npm run check:local-app
 1. 在浅色、深色和窄屏下分别检查输入与滚动。切换「规则」「代理组」和 YAML 视图，确认定位及搜索没有改变输出。
 2. 用三条规则锁住中间一条，再交换另外两条。确认锁定位置不变、`MATCH` 最后、组显示顺序不变。拖动整个代理组后再核对规则顺序。
 3. 将全局间隔设为 60 秒、超时设为 3000 毫秒，只将故障切换组超时改成 5000 毫秒。确认说明显示 60 秒，该组输出 `timeout: 5000` 且没有 `tolerance`。
-4. 保存测试订阅，重新打开并下载 YAML。核对规则顺序、组顺序和健康检查参数。锁定状态应在编辑器恢复，下载文件中不应出现 `lockedRuleKeys`。
+4. 搜索代理组成员，批量移除匹配节点后取消，确认 YAML 不变。再试一次并应用，确认其他成员不变。若甲组已引用乙组，在乙组中应无法添加甲组。
+5. 在 `DOMAIN-SUFFIX,example.org,DIRECT` 后添加 `DOMAIN,api.example.org,REJECT`。分别验证保留原顺序、提前插入和前一条已锁定时的提示。
+6. 保存测试订阅，重新打开并下载 YAML。核对规则顺序、组顺序、成员列表和健康检查参数。锁定状态应在编辑器恢复，下载文件中不应出现 `lockedRuleKeys`。

@@ -146,6 +146,15 @@ beforeEach(() => {
 });
 
 describe("RulesManagementSection", () => {
+  it("keeps a matching filter and clears it when locating a hidden rule", () => {
+    mocks.query = "example.com";
+    const reveal = collectElements(renderSection(), (el) => !!el.props.onReveal)[0].props.onReveal;
+    reveal({ kind: "规则", id: "custom:one" });
+    expect(mocks.setQuery).not.toHaveBeenCalled();
+    reveal({ kind: "规则", id: "special:match" });
+    expect(mocks.setQuery).toHaveBeenCalledExactlyOnceWith("");
+  });
+
   it("renders rule counts, generated entries, source labels, and disabled controls", () => {
     const tree = renderSection();
     const text = collectText(tree);

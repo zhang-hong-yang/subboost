@@ -26,6 +26,10 @@ const NODE_LIST_HEIGHT_CLASS = "min-h-0 flex-1 space-y-1 overflow-y-auto overscr
 
 export function NodeManagementNodeList({
   drag,
+  selectedNode,
+  selectedRow,
+  onSelectNode,
+  onInspect,
   nodes,
   deletedMarkedNodes,
   visibleNodes,
@@ -54,6 +58,10 @@ export function NodeManagementNodeList({
   restoreDeletedNode,
 }: {
   drag: ReturnType<typeof useRowDrag>;
+  selectedNode?: string;
+  selectedRow?: React.Ref<HTMLDivElement>;
+  onSelectNode?: (name: string) => void;
+  onInspect: (name: string, trigger: HTMLButtonElement) => void;
   nodes: ParsedNode[];
   deletedMarkedNodes: DeletedMarkedNode[];
   visibleNodes: ParsedNode[];
@@ -134,7 +142,12 @@ export function NodeManagementNodeList({
                   <div
                     key={node.name}
                     {...drag.rowProps(node.name)}
-                    className="group flex flex-wrap items-center justify-end gap-1 rounded-md bg-ink/5 px-1 py-1.5 text-xs hover:bg-ink/10 focus-within:bg-indigo-500/10 data-[dragging=true]:opacity-50 data-[drop-target=true]:bg-indigo-500/15 data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-inset data-[drop-target=true]:ring-indigo-400 @md:gap-2 @md:px-2"
+                    ref={selectedNode === node.name ? selectedRow : undefined}
+                    aria-current={selectedNode === node.name || undefined}
+                    onClickCapture={(event) => {
+                      if (!(event.target as Element).closest("button, input")) onSelectNode?.(node.name);
+                    }}
+                    className="group flex flex-wrap items-center justify-end gap-1 rounded-md bg-ink/5 px-1 py-1.5 text-xs hover:bg-ink/10 focus-within:bg-indigo-500/10 aria-[current=true]:bg-indigo-500/10 aria-[current=true]:ring-1 aria-[current=true]:ring-inset aria-[current=true]:ring-indigo-400 data-[dragging=true]:opacity-50 data-[drop-target=true]:bg-indigo-500/15 data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-inset data-[drop-target=true]:ring-indigo-400 @md:gap-2 @md:px-2"
                   >
                     {editingNodeName === node.name ? (
                       <>
@@ -203,7 +216,18 @@ export function NodeManagementNodeList({
                           >
                             <GripVertical aria-hidden="true" />
                           </IconButton>
-                          <ProtocolBadge type={node.type} />
+                          {onSelectNode ? (
+                            <button
+                              type="button"
+                              className="shrink-0 cursor-pointer rounded hover:ring-1 hover:ring-indigo-400"
+                              aria-label={`定位节点预览 ${node.name}`}
+                              aria-pressed={selectedNode === node.name}
+                              title="在预览中定位该节点"
+                              onClick={() => onSelectNode(node.name)}
+                            >
+                              <ProtocolBadge type={node.type} />
+                            </button>
+                          ) : <ProtocolBadge type={node.type} />}
                           <span className="flex-1 min-w-0 flex items-center gap-1">
                             {primaryTag && (
                               <span
@@ -213,9 +237,16 @@ export function NodeManagementNodeList({
                                 {primaryTag}
                               </span>
                             )}
-                            <span className="text-fg truncate" title={node.name}>
+                            <button
+                              type="button"
+                              className="min-w-0 truncate text-left text-fg underline decoration-dotted decoration-ink/30 underline-offset-4 hover:decoration-current focus-visible:ring-2 focus-visible:ring-focus-ring"
+                              aria-haspopup="dialog"
+                              aria-label={`查看节点详情 ${node.name}`}
+                              title={`查看节点详情 · ${node.name}`}
+                              onClick={(event) => onInspect(node.name, event.currentTarget)}
+                            >
                               {parts.canEditBase ? parts.baseName : node.name}
-                            </span>
+                            </button>
                             {isRenamed && (
                               <IconButton
                                 label={`恢复原名: ${originName}`}

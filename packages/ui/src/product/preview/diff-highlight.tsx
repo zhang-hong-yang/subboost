@@ -60,11 +60,36 @@ function analyzeYamlRenderStats(content: string): YamlRenderStats {
 
 export type YamlRuleFocus = { index: number; line: string };
 
-export function YamlHighlight({ content, className, focusRule, focusSection }: {
+export type YamlFocusSection = "overview" | "proxies" | "chain" | "proxy-groups" | "rules" | "dns";
+
+function sectionLine(lines: string[], section: YamlFocusSection, node?: string) {
+  if (section === "overview") return -1;
+  if (section === "dns") {
+    const dns = lines.findIndex((line) => line.startsWith("dns:"));
+    return dns >= 0 ? dns : lines.findIndex((line) => /^[^\s#]/.test(line));
+  }
+  if (section !== "chain" && section !== "proxies") return lines.lastIndexOf(section + ":");
+
+  // configToYaml 每个节点独占一行，name 在开头，dialer-proxy 在末尾。避免切换节点时重新解析整份 YAML。
+  const start = lines.indexOf("proxies:");
+  if (start >= 0 && (section === "chain" || node)) {
+    const name = node && JSON.stringify(node).replace(/[\u007f-\u009f\u2028\u2029]/g,
+      (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
+    for (let i = start + 1; i < lines.length && lines[i].startsWith("  - "); i++) {
+      if (section === "chain"
+        ? /, dialer-proxy: (?:"(?:[^"\\]|\\.)*"|[^",{}]+)}$/.test(lines[i])
+        : lines[i].startsWith("  - {name: " + name + ",")) return i;
+    }
+  }
+  return section === "chain" ? lines.indexOf("proxy-groups:") : start;
+}
+
+export function YamlHighlight({ content, className, focusRule, focusSection, focusNode }: {
   content: string;
   className?: string;
   focusRule?: YamlRuleFocus;
-  focusSection?: "proxy-groups" | "rules";
+  focusSection?: YamlFocusSection;
+  focusNode?: string;
 }) {
   const [forceHighlight, setForceHighlight] = React.useState(false);
   const codeRef = React.useRef<HTMLPreElement>(null);
@@ -78,20 +103,25 @@ export function YamlHighlight({ content, className, focusRule, focusSection }: {
   const renderMode: YamlRenderMode =
     renderStats.shouldUsePlain && !forceHighlight ? "plain" : "highlight";
 
-  const needsLines = renderMode === "highlight" || Boolean(focusRule || focusSection);
+  const needsLines = renderMode === "highlight" || Boolean(focusRule || (focusSection && focusSection !== "overview"));
   const lines = React.useMemo(() => needsLines ? content.split("\n") : [], [content, needsLines]);
   const focusedLine = React.useMemo(() => {
-    if (!focusRule) return focusSection ? lines.lastIndexOf(`${focusSection}:`) : -1;
+    if (!focusRule) return focusSection ? sectionLine(lines, focusSection, focusNode) : -1;
     const start = lines.lastIndexOf("rules:") + 1;
     if (!start) return -1;
     const index = start + focusRule.index;
     return lines[index] === focusRule.line ? index : lines.indexOf(focusRule.line, start);
-  }, [lines, focusRule, focusSection]);
+  }, [lines, focusRule, focusSection, focusNode]);
 
   React.useEffect(() => {
     const panel = codeRef.current?.parentElement;
     const target = codeRef.current?.querySelector('[aria-current="true"]');
-    if (!panel || !target) return;
+    if (!panel) return;
+    if (!focusRule && focusSection === "overview") {
+      panel.scrollTop = panel.scrollLeft = 0;
+      return;
+    }
+    if (!target) return;
     panel.scrollLeft = 0;
     panel.scrollTop += target.getBoundingClientRect().top - panel.getBoundingClientRect().top - (focusRule ? panel.clientHeight / 2 : 8);
   }, [focusRule, focusSection, focusedLine, renderMode]);

@@ -19,6 +19,7 @@ import { useProductInteractionAdapter } from "@subboost/ui/product/interactions"
 import { SectionHeader } from "../section-header";
 import { NodeManagementAutoProcessingDialog } from "./node-management/auto-processing-dialog";
 import { NodeManagementBulkEditDialog } from "./node-management/bulk-edit-dialog";
+import { NodeDetailsDialog } from "./node-management/node-details-dialog";
 import { NodeManagementNodeList } from "./node-management/node-list";
 
 const NODE_SOURCE_IDS_KEY = "_sourceIds";
@@ -54,10 +55,14 @@ function rememberListenerPortWarningAccepted() {
   }
 }
 
-export function NodeManagementSection() {
+export function NodeManagementSection({ selectedNode, onSelectNode }: {
+  selectedNode?: string;
+  onSelectNode?: (name: string) => void;
+}) {
   const {
     sources,
     nodes,
+    generatedYaml,
     nodeNameFilter,
     deletedNodeNames,
     deletedNodes,
@@ -200,6 +205,23 @@ export function NodeManagementSection() {
     return effectiveNodes.filter((node) => node.name.toLowerCase().includes(keyword));
   }, [effectiveNodes, nodeSearchKeyword]);
 
+  const selectedRow = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    const row = selectedRow.current;
+    const list = row?.parentElement;
+    if (!row || !list?.clientHeight) return;
+    const { top, bottom } = row.getBoundingClientRect();
+    const bounds = list.getBoundingClientRect();
+    if (top < bounds.top) list.scrollTop += top - bounds.top;
+    else if (bottom > bounds.bottom) list.scrollTop += bottom - bounds.bottom;
+  }, [selectedNode, visibleNodes]);
+
+  // Renames preserve raw positions but can add a suffix to avoid duplicate names.
+  const followRename = (name: string) => {
+    const index = nodes.findIndex((node) => node.name === name);
+    onSelectNode?.(useConfigStore.getState().nodes[index]?.name ?? "");
+  };
+
   const setEffectiveNodeOrder = React.useCallback(
     (nodeName: string, order: number) => {
       const currentIndex = nodeIndexByName.get(nodeName);
@@ -210,17 +232,23 @@ export function NodeManagementSection() {
       );
       if (targetIndex === currentIndex) return;
       setNodeOrder(nodeName, targetIndex + 1, effectiveNodeNames);
+      onSelectNode?.(nodeName);
     },
-    [effectiveNodeNames, effectiveNodes.length, nodeIndexByName, setNodeOrder]
+    [effectiveNodeNames, effectiveNodes.length, nodeIndexByName, onSelectNode, setNodeOrder]
   );
 
   // Dragging and arrows rearrange only the visible slots. Number input uses the full effective order.
   const moveVisibleNode = (from: string, to: string) => {
     const names = visibleNodes === effectiveNodes ? effectiveNodeNames : visibleNodes.map((node) => node.name);
     const target = names.indexOf(to);
-    if (target >= 0 && from !== to && names.includes(from)) setNodeOrder(from, target + 1, names);
+    if (target >= 0 && from !== to && names.includes(from)) {
+      setNodeOrder(from, target + 1, names);
+      onSelectNode?.(from);
+    }
   };
   const drag = useRowDrag(moveVisibleNode);
+  const [details, setDetails] = React.useState<{ name: string; trigger: HTMLButtonElement } | null>(null);
+  const inspectedNode = details && effectiveNodes.find((node) => node.name === details.name);
   const moveEffectiveNode = (nodeName: string, direction: "up" | "down") => {
     const index = visibleNodes.findIndex((node) => node.name === nodeName);
     const target = visibleNodes[index + (direction === "up" ? -1 : 1)];
@@ -510,6 +538,7 @@ export function NodeManagementSection() {
               variant="secondary"
               size="sm"
               onClick={() => setNameRulesOpen(true)}
+              title={`在全部 ${effectiveNodes.length} 个有效节点中筛选，批量修改名称或监听端口`}
               disabled={effectiveNodes.length === 0}
               className="h-7 shrink-0 px-2 text-xs"
             >
@@ -539,7 +568,10 @@ export function NodeManagementSection() {
           onOpenChange={setNameRulesOpen}
           nodes={effectiveNodes}
           resolveNodeNameParts={resolveNodeNameParts}
-          bulkRenameNodes={bulkRenameNodes}
+          bulkRenameNodes={(renames) => {
+            bulkRenameNodes(renames);
+            if (selectedNode) followRename(selectedNode);
+          }}
           listenerPortEnabled={isListenerPortVisible}
           listenerPorts={listenerPorts}
           bulkSetListenerPorts={bulkSetListenerPorts}
@@ -555,7 +587,23 @@ export function NodeManagementSection() {
           onSave={setNodeNameFilter}
         />
 
+        {details && inspectedNode && (
+          <NodeDetailsDialog
+            node={inspectedNode}
+            tags={resolveNodeNameParts(inspectedNode).tags}
+            yaml={generatedYaml}
+            trigger={details.trigger}
+            onClose={() => setDetails(null)}
+          />
+        )}
         <NodeManagementNodeList
+          selectedNode={selectedNode}
+          selectedRow={selectedRow}
+          onSelectNode={onSelectNode}
+          onInspect={(name, trigger) => {
+            onSelectNode?.(name);
+            setDetails({ name, trigger });
+          }}
           drag={drag}
           nodes={effectiveNodes}
           deletedMarkedNodes={deletedMarkedNodes}
@@ -567,8 +615,14 @@ export function NodeManagementSection() {
           setEditingNodeName={setEditingNodeName}
           editNodeValue={editNodeValue}
           setEditNodeValue={setEditNodeValue}
-          renameNode={renameNode}
-          restoreNodeName={restoreNodeName}
+          renameNode={(name, next) => {
+            renameNode(name, next);
+            followRename(name);
+          }}
+          restoreNodeName={(name) => {
+            restoreNodeName(name);
+            followRename(name);
+          }}
           listenerPortDrafts={listenerPortDrafts}
           setListenerPortDrafts={setListenerPortDrafts}
           listenerPorts={listenerPorts}
@@ -581,7 +635,10 @@ export function NodeManagementSection() {
           setNodeOrder={setEffectiveNodeOrder}
           moveNode={moveEffectiveNode}
           isListenerPortVisible={isListenerPortVisible}
-          removeNode={removeNode}
+          removeNode={(name) => {
+            removeNode(name);
+            if (selectedNode === name) onSelectNode?.("");
+          }}
           restoreDeletedNode={restoreDeletedNode}
         />
       </div>

@@ -32,8 +32,30 @@ describe("generated visual preview", () => {
     const html = renderToStaticMarkup(createElement(VisualGraph));
     expect(html.split(`title="${rule}"`)).toHaveLength(2);
     expect(html).toMatch(/#2<\/span>.*?Saved Wise/);
-    expect(html).toContain("拖动组名旁的手柄调整代理组顺序");
+    expect(html).not.toContain("拖动");
     expect(html).toContain("组内编号对应 YAML 的全局规则顺序");
+  });
+
+  it("shows only the emitted dialer path and handles missing output or targets", () => {
+    const config: ConfigState = {
+      ...initialState,
+      enabledProxyGroups: ["select", "auto", "final"],
+      nodes: ["Relay", "Exit"].map((name, i) => ({ name, type: "http", server: "192.0.2." + (i + 1), port: 8080 })),
+      dialerProxyGroups: [{ id: "chain", name: "Relay group", type: "select", relayNodes: ["Relay"], targetNodes: ["Exit"] }],
+    };
+    const render = () => renderToStaticMarkup(createElement(VisualGraph, { chainOnly: true }));
+    store.state = config;
+    expect(render()).toContain("暂无中转路径");
+    store.state = { ...config, generatedYaml: computeGeneratedYaml(config) };
+    const html = render();
+    expect(html.match(/data-proxy-group-card/g)).toHaveLength(1);
+    expect(html).toContain(">Relay</div>");
+    expect(html).toContain(">Exit</div>");
+    expect(html).toContain("目标服务");
+    expect(html).not.toMatch(/节点列表|调整代理组顺序|拖动/);
+    const noTarget = { ...config, dialerProxyGroups: [{ ...config.dialerProxyGroups[0], targetNodes: [] }] };
+    store.state = { ...noTarget, generatedYaml: computeGeneratedYaml(noTarget) };
+    expect(render()).toContain("暂无中转路径");
   });
 
   it("renders the exported nodes and group defaults while keeping all management candidates", () => {

@@ -23,7 +23,7 @@ describe("proxy group editor order", () => {
       customProxyGroups: [{ id: "new", name: "My Group", emoji: "🌐", groupType: "select" }],
       proxyGroupOrder: ["module:auto", "custom:new", "module:select"],
     };
-    store.state = { ...config, generatedYaml: computeGeneratedYaml(config) };
+    store.state = Object.assign({ setRuleOrder: vi.fn() }, config, { generatedYaml: computeGeneratedYaml(config) });
     const html = renderToStaticMarkup(h(ProxyGroupsSection));
     expect(Array.from(html.matchAll(/data-order-item="([^"]+)"/g), (match) => match[1]))
       .toEqual(["module:auto", "custom:new", "module:select", "module:final"]);
@@ -31,6 +31,7 @@ describe("proxy group editor order", () => {
     const groups = renderToStaticMarkup(h(VisualGraph, { groupsOnly: true }));
     expect(groups.match(/data-proxy-group-card/g)).toHaveLength(4);
     expect(groups).toContain(">My Group</span>");
+    expect(groups).toContain("调整代理组顺序");
     expect(groups).not.toContain("节点列表");
     expect(groups).not.toContain('aria-expanded="true"');
   });
@@ -61,7 +62,13 @@ describe("proxy group editor order", () => {
     expect(Array.from(subset.matchAll(/data-order-item="([^"]+)"/g), (match) => match[1]))
       .toEqual(["custom-rule-set:third", "custom-rule-set:first"]);
     expect(subset.indexOf("Inactive")).toBeGreaterThan(subset.indexOf("First"));
-    const right = renderToStaticMarkup(h(VisualGraph));
+    const overview = renderToStaticMarkup(h(VisualGraph));
+    expect(overview).not.toMatch(/调整代理组顺序|组内规则顺序|draggable=/);
+    expect(overview).toMatch(/#1<.*?third.*?#2<.*?manual.test.*?#3<.*?second.*?#4<.*?first/);
+    const right = renderToStaticMarkup(h(GroupRuleOrderProvider, {
+      children: h(GroupRuleList, { target: "🚀 节点选择", locateIn: "组内规则",
+        children: config.ruleOrder.map((id, i) => h("div", { key: "order:" + (i + 1) }, id)) }),
+    }));
     const rules = renderToStaticMarkup(h(RulePriorityPreview));
     expect(Array.from(rules.matchAll(/data-order-item="([^"]+)"/g), (m) => m[1]))
       .toEqual([...config.ruleOrder, "special:match"]);

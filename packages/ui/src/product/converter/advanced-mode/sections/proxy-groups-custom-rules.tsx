@@ -28,6 +28,7 @@ import { getGeneratedPolicyTargetContext } from "@subboost/ui/store/config-store
 import { allocateRuleSetId } from "@subboost/core/rules/rule-model";
 import { useProductApiAdapter } from "@subboost/ui/product/api-adapter";
 import { resolveRuleSetUrl, useRuleSetOperation } from "./use-rule-set-resolution";
+import { findEarlierDomainRule, orderBeforeConflict, previewRuleInsertion } from "./rule-insertion";
 import { toast } from "@subboost/ui/components/ui/toaster";
 import type { CustomProxyGroup, CustomRule, ProxyGroupRuleTarget, RuleSetMetadata } from "@subboost/core/types/config";
 import {
@@ -116,6 +117,7 @@ export function ProxyGroupsCustomRules({ editRule, onClose }: {
   editRule?: CustomRule;
   onClose?: () => void;
 } = {}) {
+  const state = useConfigStore();
   const {
     customRules,
     customRuleSets = [],
@@ -128,7 +130,10 @@ export function ProxyGroupsCustomRules({ editRule, onClose }: {
     customProxyGroups,
     proxyGroupNameOverrides,
     generatedYaml,
-  } = useConfigStore();
+    ruleOrder = [],
+    lockedRuleKeys = [],
+    setRuleOrder,
+  } = state;
 
   const [newRuleType, setNewRuleType] =
     React.useState<CustomRule["type"] | "RULE-SET">("DOMAIN");
@@ -171,9 +176,19 @@ export function ProxyGroupsCustomRules({ editRule, onClose }: {
       ),
     [proxyGroupNameOverrides],
   );
+  const policy = React.useMemo(() => getGeneratedPolicyTargetContext(generatedYaml), [generatedYaml]);
   const literalTargetNames = React.useMemo(() => [
-    ...customProxyGroups.map((group) => group.name), ...(getGeneratedPolicyTargetContext(generatedYaml)?.availablePolicyTargets || []),
-  ], [customProxyGroups, generatedYaml]);
+    ...customProxyGroups.map((group) => group.name), ...(policy?.availablePolicyTargets || []),
+  ], [customProxyGroups, policy]);
+  const target = React.useMemo(() => toStableRuleTarget(newRuleTarget, moduleNames, customProxyGroups),
+    [newRuleTarget, moduleNames, customProxyGroups]);
+  const hasDraft = !editRule && Boolean(newRuleTarget && newRuleValue.trim());
+  const insertion = React.useMemo(() => {
+    if (!hasDraft || (newRuleType === "RULE-SET" && typeof target === "string")) return;
+    return previewRuleInsertion({ ...state, enabledModules: enabledProxyGroups, ...policy }, newRuleType, target);
+  }, [hasDraft, newRuleType, target, state, enabledProxyGroups, policy]);
+  const conflict = insertion && findEarlierDomainRule(insertion, newRuleType, newRuleValue);
+  const conflictLocked = conflict && lockedRuleKeys.includes(conflict.entry.key);
 
   const resolveTargetName = React.useCallback(
     (target: CustomRule["target"]) =>
@@ -202,13 +217,12 @@ export function ProxyGroupsCustomRules({ editRule, onClose }: {
     onClose?.();
   }, [customRules, editingRuleId, onClose]);
 
-  const handleAddCustomRule = () => {
+  const handleAddCustomRule = (before?: string) => {
     const value = newRuleValue.trim();
     if (!value || !newRuleTarget) return;
     const addedRuleType = newRuleType;
 
     if (addedRuleType === "RULE-SET") {
-      const target = toStableRuleTarget(newRuleTarget, moduleNames, customProxyGroups);
       if (typeof target === "string") {
         toast({ title: "请选择规则集使用的代理组", variant: "warning" });
         return;
@@ -237,13 +251,17 @@ export function ProxyGroupsCustomRules({ editRule, onClose }: {
       toast({ title: normalizedValue.error, variant: "warning" });
       return;
     }
+    const id = createCustomRuleId();
     addCustomRule({
-      id: createCustomRuleId(),
+      id,
       type: addedRuleType,
       value: normalizedValue.value,
-      target: toStableRuleTarget(newRuleTarget, moduleNames, customProxyGroups),
+      target,
       noResolve: newRuleNoResolve && supportsNoResolve(addedRuleType),
     });
+    if (before && insertion) {
+      setRuleOrder(orderBeforeConflict(insertion, before, id, ruleOrder, lockedRuleKeys));
+    }
     interactions.ruleAdded?.({
       source: "manual",
       kind: getProductRuleKind(addedRuleType),
@@ -400,7 +418,7 @@ export function ProxyGroupsCustomRules({ editRule, onClose }: {
               type="button"
               variant="secondary"
               size="sm"
-              onClick={handleAddCustomRule}
+              onClick={() => handleAddCustomRule()}
               disabled={!newRuleValue.trim()}
               className={RULE_TEXT_ACTION_BUTTON_CLASS}
             >
@@ -409,6 +427,27 @@ export function ProxyGroupsCustomRules({ editRule, onClose }: {
           </div>
         </div>
         <RuleTypeHint type={newRuleType} />
+        {insertion && (
+          <div className="mt-1.5 text-[11px] leading-5 text-fg-65" role="status">
+            {insertion.index < 0
+              ? "目标组未启用，添加后暂不出现在 YAML 中。"
+              : `预计添加到全局第 ${insertion.index + 1} 条。`}
+            {conflict && (
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-amber-500/25 bg-amber-500/10 px-2 py-1.5">
+                <span className="min-w-0 flex-1 basis-52 break-all text-fg-80">
+                  第 {conflict.position} 条 <code>{conflict.entry.text.split(",")[0]},{conflict.entry.summary}</code> 可能先命中，流量会走 {conflict.entry.target}。
+                  {conflictLocked && "该规则已锁定，如需提前请先在「规则」中解锁。"}
+                </span>
+                {!conflictLocked && (
+                  <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs"
+                    onClick={() => handleAddCustomRule(conflict.entry.key)}>
+                    {`改为第 ${conflict.position} 条并添加`}
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
     </>

@@ -9,6 +9,7 @@ import { useConfigStore } from "@subboost/ui/store/config-store";
 import {
   PROXY_GROUP_MODULES,
   generateProxyGroups,
+  type ProxyGroupRule,
 } from "@subboost/core/generator/proxy-groups";
 import { getModuleRuleOrderKey } from "@subboost/core/generator/module-rules";
 import { EXPERIMENTAL_CN_RULE } from "@subboost/core/generator/rules";
@@ -20,6 +21,7 @@ import { resolveNodeNameFilter } from "@subboost/core/subscription/node-name-fil
 import { collectCustomRoutingRuleSets } from "@subboost/core/rules/custom-routing-rule-sets";
 import { getGeneratedConfigPreview } from "@subboost/ui/store/config-store/generated-policy-targets";
 import { GroupRuleOrder } from "../converter/group-order-list";
+import { RevealRow } from "../converter/row-locator";
 import { useRuleOrdering } from "../converter/use-rule-ordering";
 import { CustomRulesPreview } from "./visual-graph/custom-rules-preview";
 import { getDialerEmojiFromName } from "./visual-graph/emoji";
@@ -33,7 +35,7 @@ const presetRuleSets = new Map(
     .map((rule) => [rule.id, rule]),
 );
 
-function EditableGroupsPreview(props: React.ComponentProps<typeof ProxyGroupsPreview>) {
+function OrderedGroupsPreview(props: React.ComponentProps<typeof ProxyGroupsPreview>) {
   const ordering = useRuleOrdering();
   const manual = new Map<string, VisualDisplayGroup["rules"]>();
   ordering.entries.forEach((entry, index) => {
@@ -47,10 +49,12 @@ function EditableGroupsPreview(props: React.ComponentProps<typeof ProxyGroupsPre
   });
   const displayGroups = props.displayGroups.map((group) => {
     const extra = manual.get(group.name);
-    return extra ? { ...group, rules: [...group.rules, ...extra] } : group;
+    return extra
+      ? { ...group, rules: [...group.rules, ...extra].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)) }
+      : group;
   });
   return (
-    <GroupRuleOrder.Provider value={ordering}>
+    <GroupRuleOrder.Provider value={props.groupsOnly ? ordering : null}>
       <ProxyGroupsPreview {...props} displayGroups={displayGroups} />
     </GroupRuleOrder.Provider>
   );
@@ -60,7 +64,7 @@ function EditableGroupsPreview(props: React.ComponentProps<typeof ProxyGroupsPre
  * 可视化关系图组件
  * 展示代理组、节点、规则之间的关系
  */
-export function VisualGraph({ groupsOnly = false }: { groupsOnly?: boolean }) {
+export function VisualGraph({ groupsOnly = false, chainOnly = false }: { groupsOnly?: boolean; chainOnly?: boolean }) {
   const {
     nodes,
     nodeNameFilter,
@@ -79,7 +83,7 @@ export function VisualGraph({ groupsOnly = false }: { groupsOnly?: boolean }) {
     ruleProviderBaseUrl,
     generatedYaml,
     generatedYamlError,
-    canReorderRules,
+    hasRuleOrdering,
     setProxyGroupOrder,
   } = useConfigStore(
     useShallow((state) => ({
@@ -100,7 +104,7 @@ export function VisualGraph({ groupsOnly = false }: { groupsOnly?: boolean }) {
       ruleProviderBaseUrl: state.ruleProviderBaseUrl,
       generatedYaml: state.generatedYaml,
       generatedYamlError: state.generatedYamlError,
-      canReorderRules: Boolean(state.generatedYaml && state.setRuleOrder),
+      hasRuleOrdering: Boolean(state.generatedYaml && state.setRuleOrder),
       setProxyGroupOrder: state.setProxyGroupOrder,
     })),
   );
@@ -229,6 +233,8 @@ export function VisualGraph({ groupsOnly = false }: { groupsOnly?: boolean }) {
       .filter((rule) => activation.customTargetActive(rule.target))
       .map((rule) => [rule.id, rule]));
     const byTarget = new Map<string, VisualDisplayGroup["rules"]>();
+    const groupNames = new Set(generatedPreview.proxyGroups.map((group) => group.name));
+    const ungrouped: Array<ProxyGroupRule & { key: string; target: string }> = [];
     let count = 0;
     generatedPreview.rules.forEach((text, index) => {
       const match = /^RULE-SET,([^,]+),(.+?)(,no-resolve)?$/.exec(text);
@@ -239,6 +245,11 @@ export function VisualGraph({ groupsOnly = false }: { groupsOnly?: boolean }) {
       const metadata = custom && (!preset || resolvePolicyTarget(resolveProxyGroupTargetName(custom.target, {
         moduleNames, customProxyGroups: activeCustomProxyGroups, literalTargetNames,
       })) === target) ? custom : preset;
+      if (preset && !groupNames.has(target)) {
+        // 自定义规则已展示一次，只有 YAML 还保留额外的预设条目时才列入「其他规则集」。
+        if (custom && metadata === custom && Boolean(custom.noResolve) === Boolean(noResolve)) customById.delete(id);
+        else ungrouped.push({ ...preset, key: `order:${index + 1}`, target, noResolve: Boolean(noResolve) });
+      }
       const behavior = generatedPreview.ruleProviders?.[id]?.behavior;
       const rules = byTarget.get(target) ?? [];
       rules.push({
@@ -252,7 +263,7 @@ export function VisualGraph({ groupsOnly = false }: { groupsOnly?: boolean }) {
       byTarget.set(target, rules);
       count++;
     });
-    return { count, forTarget: (name: string) => byTarget.get(name) ?? [] };
+    return { count, ungrouped, forTarget: (name: string) => byTarget.get(name) ?? [] };
   }, [generatedPreview, customRuleSets, activation, resolvePolicyTarget, moduleNames, activeCustomProxyGroups, literalTargetNames]);
 
   // 按生成后的 proxy-groups 顺序展示（更贴近 Clash 实际 UI）
@@ -485,6 +496,7 @@ export function VisualGraph({ groupsOnly = false }: { groupsOnly?: boolean }) {
     [activation, customRules],
   );
   const ungroupedBuiltinRuleSets = React.useMemo(() => {
+    if (outputRuleSets) return outputRuleSets.ungrouped;
     const groupNames = new Set(displayGroups.map((group) => group.name));
     return Object.entries(builtinRuleEdits).flatMap(([key, edit]) => {
       const match = key.match(/^module:([^:]+):(.+)$/);
@@ -498,7 +510,7 @@ export function VisualGraph({ groupsOnly = false }: { groupsOnly?: boolean }) {
       if (groupNames.has(target)) return [];
       return [{ ...rule, key, target, noResolve: source.id === "cn" && rule.id === "cn-ip" ? cnIpNoResolve : rule.noResolve }];
     });
-  }, [activation, activeCustomProxyGroups, builtinRuleEdits, cnIpNoResolve, displayGroups, literalTargetNames,
+  }, [outputRuleSets, activation, activeCustomProxyGroups, builtinRuleEdits, cnIpNoResolve, displayGroups, literalTargetNames,
     moduleNames, resolveModuleName, resolvePolicyTarget]);
   const ungroupedCustomRuleSetCount = React.useMemo(() => {
     const groupNames = new Set(displayGroups.map((group) => group.name));
@@ -565,20 +577,28 @@ export function VisualGraph({ groupsOnly = false }: { groupsOnly?: boolean }) {
       .sort((a, b) => a.order - b.order);
   }, [enabledDialerProxyGroups.length, displayGroups]);
 
-  if (previewNodes.length === 0 && !generatedPreview?.proxyGroups.length) {
+  const visibleGroups = chainOnly
+    ? displayGroups.filter((group) => group.category === "dialer" && group.dialer?.targetNodes.length)
+    : displayGroups;
+  const empty = chainOnly
+    ? !generatedPreview || !visibleGroups.length
+    : !previewNodes.length && !generatedPreview?.proxyGroups.length;
+  if (empty) {
     return (
-      <div className="flex flex-col items-center justify-center h-full text-fg-50">
+      <div ref={containerRef} className="flex h-full flex-col items-center justify-center p-4 text-center text-fg-60">
         <Network className="h-12 w-12 mb-3 opacity-50" />
-        <p className="text-sm">添加节点后显示可视化关系图</p>
+        <p className="text-sm">
+          {chainOnly ? "暂无中转路径。请在「中转」中启用中转组并选择落地节点。" : "添加节点后显示可视化关系图"}
+        </p>
       </div>
     );
   }
 
-  const GroupsPreview = canReorderRules ? EditableGroupsPreview : ProxyGroupsPreview;
+  const GroupsPreview = hasRuleOrdering ? OrderedGroupsPreview : ProxyGroupsPreview;
   const groups = (
     <GroupsPreview
-      groupsOnly={groupsOnly}
-      displayGroups={displayGroups}
+      groupsOnly={groupsOnly && !chainOnly}
+      displayGroups={visibleGroups}
       expandedGroups={expandedGroups}
       draggingGroupId={draggingGroupId}
       dragOverGroup={dragOverGroup}
@@ -590,9 +610,14 @@ export function VisualGraph({ groupsOnly = false }: { groupsOnly?: boolean }) {
       onSetProxyGroupOrder={setProxyGroupOrder}
     />
   );
-  if (groupsOnly) {
+  if (groupsOnly || chainOnly) {
     return (
       <div ref={containerRef} className="h-full overflow-auto overscroll-y-contain p-3 custom-scrollbar">
+        <RevealRow side="preview" onReveal={({ kind, group }) => {
+          if (kind !== "组内规则") return;
+          const item = visibleGroups.find((item) => item.name === group);
+          if (item) setExpandedGroups((prev) => new Set(prev).add(item.id));
+        }} />
         {groups}
       </div>
     );

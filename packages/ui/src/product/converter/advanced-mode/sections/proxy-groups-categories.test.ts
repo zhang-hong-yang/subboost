@@ -296,7 +296,7 @@ describe("ProxyGroupsCategories", () => {
     expect(html).not.toContain("md:grid-cols-[minmax(0,1fr)_96px]");
     expect(html).toContain("min-w-0 space-y-1");
     expect(html).toContain("text-xs text-amber-300");
-    expect(html).toContain('aria-label="高级模式"');
+    expect(html).toContain('aria-label="成员编辑"');
     expect(mocks.store.setRuleProviderBaseUrl).not.toHaveBeenCalled();
 
     expect(mocks.captures.moduleCards).toHaveLength(1);
@@ -473,7 +473,7 @@ describe("ProxyGroupsCategories", () => {
       { port: 7891, enabled: true, allowLan: false }
     );
 
-    const advancedElement = card.renderAdvancedContent(React.createElement("div", null, "rules"), 2);
+    const advancedElement = card.memberEditor;
     expect(advancedElement.props.target).toEqual({ kind: "module", id: "auto", name: "Auto Override" });
     advancedElement.props.onChange({ sourceIds: ["source-a"] });
     expect(mocks.store.updateProxyGroupAdvanced).toHaveBeenCalledWith("auto", { sourceIds: ["source-a"] });

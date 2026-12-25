@@ -55,6 +55,17 @@ vi.mock("@subboost/ui/components/ui/button", () => ({
     return null;
   },
 }));
+vi.mock("@subboost/ui/components/ui/dialog", () => {
+  const passthrough = ({ children }: React.PropsWithChildren) => children;
+  return {
+    Dialog: (props: any) => { mocks.captures.close = props.onOpenChange; return props.children; },
+    DialogContent: (props: any) => { mocks.captures.restoreFocus = props.onCloseAutoFocus; return props.children; },
+    DialogHeader: passthrough,
+    DialogBody: passthrough,
+    DialogTitle: passthrough,
+    DialogDescription: passthrough,
+  };
+});
 vi.mock("@subboost/ui/components/ui/confirm-dialog", () => ({ confirmDialog: mocks.confirmDialog }));
 vi.mock("@subboost/ui/components/ui/input", () => ({
   Input: (props: any) => {
@@ -70,7 +81,9 @@ vi.mock("@subboost/ui/components/ui/switch", () => ({
 }));
 vi.mock("@subboost/ui/components/ui/toaster", () => ({ toast: mocks.toast }));
 vi.mock("@subboost/core/node-name-template", () => ({ DEFAULT_NODE_NAME_TEMPLATE: "[{tag}] {name}" }));
-vi.mock("@subboost/ui/store/config-store", () => ({ useConfigStore: () => mocks.store }));
+vi.mock("@subboost/ui/store/config-store", () => ({
+  useConfigStore: Object.assign(() => mocks.store, { getState: () => mocks.store }),
+}));
 vi.mock("@subboost/ui/product/interactions", () => ({ useProductInteractionAdapter: () => mocks.interactions }));
 vi.mock("../section-header", () => ({
   SectionHeader: (props: any) => {
@@ -118,13 +131,13 @@ const nodes = [
   },
 ];
 
-function renderSection(overrides: Record<number, unknown> = {}) {
+function renderSection(overrides: Record<number, unknown> = {}, props: React.ComponentProps<typeof NodeManagementSection> = {}) {
   stateMock.enabled = true;
   stateMock.callIndex = 0;
   stateMock.overrides = overrides;
   stateMock.setters = [];
   try {
-    const html = renderToStaticMarkup(React.createElement(NodeManagementSection));
+    const html = renderToStaticMarkup(React.createElement(NodeManagementSection, props));
     return { html, setters: stateMock.setters };
   } finally {
     stateMock.enabled = false;
@@ -188,6 +201,88 @@ describe("NodeManagementSection", () => {
     expect(mocks.captures.nodeList.visibleDeletedMarkedNodes).toEqual([{ originName: "Gone", name: "Gone" }]);
     expect(mocks.captures.nodeList.nodeIndexByName.get("[HK] Alpha")).toBe(0);
     expect(mocks.captures.nodeList.nodeIndexByName.get("Beta")).toBe(1);
+  });
+
+  it("reveals the selected row only within its visible scroll panel", () => {
+    const panel = { clientHeight: 150, scrollTop: 60, getBoundingClientRect: () => ({ top: 50, bottom: 200 }) };
+    const row = { parentElement: panel, getBoundingClientRect: vi.fn() };
+    vi.spyOn(React, "useRef").mockReturnValue({ current: row });
+    stateMock.runEffects = true;
+    const props = { selectedNode: nodes[0].name };
+    row.getBoundingClientRect.mockReturnValue({ top: 185, bottom: 225 });
+    renderSection({}, props);
+    expect(panel.scrollTop).toBe(85);
+    row.getBoundingClientRect.mockReturnValue({ top: 45, bottom: 85 });
+    renderSection({}, props);
+    expect(panel.scrollTop).toBe(80);
+    panel.clientHeight = 0;
+    renderSection({}, props);
+    expect(row.getBoundingClientRect).toHaveBeenCalledTimes(2);
+  });
+
+  it("follows renamed nodes using the final unique name and clears only a deleted selection", () => {
+    const onSelectNode = vi.fn();
+    const selectedNode = nodes[0].name;
+    renderSection({}, { selectedNode, onSelectNode });
+    const list = mocks.captures.nodeList;
+    expect(list.selectedNode).toBe(selectedNode);
+    expect(list.onSelectNode).toBe(onSelectNode);
+    list.onInspect(nodes[1].name, {});
+    expect(onSelectNode).toHaveBeenLastCalledWith(nodes[1].name);
+    mocks.store.renameNode.mockImplementation(() => {
+      mocks.store.nodes = [{ ...nodes[0], name: "Beta 2" }, nodes[1]];
+    });
+    list.renameNode(selectedNode, "Beta");
+    expect(onSelectNode).toHaveBeenLastCalledWith("Beta 2");
+    mocks.store.nodes = nodes;
+    list.restoreNodeName(selectedNode);
+    expect(onSelectNode).toHaveBeenLastCalledWith(selectedNode);
+    mocks.store.nodes = [{ ...nodes[0], name: "Gamma" }, nodes[1]];
+    mocks.captures.bulkDialog.bulkRenameNodes([{ oldName: selectedNode, newName: "Gamma" }]);
+    expect(onSelectNode).toHaveBeenLastCalledWith("Gamma");
+    onSelectNode.mockClear();
+    list.removeNode(nodes[1].name);
+    expect(onSelectNode).not.toHaveBeenCalled();
+    list.removeNode(selectedNode);
+    expect(onSelectNode).toHaveBeenCalledWith("");
+  });
+
+  it("opens read-only details using direct memberships from the preview and hides credentials", () => {
+    const alpha = { ...nodes[0], password: "secret-password", uuid: "secret-uuid" };
+    mocks.store.nodes = [alpha];
+    mocks.store.sources[0].content = "https://example.test/sub?key=secret-link";
+    mocks.store.generatedYaml = JSON.stringify({
+      proxies: [alpha],
+      "proxy-groups": [
+        { name: "Direct group", proxies: [alpha.name] },
+        { name: "Indirect group", proxies: ["Direct group"] },
+        { name: "Provider group", use: ["outside"] },
+      ],
+    });
+    const trigger = { focus: vi.fn() };
+    const { setters } = renderSection();
+    mocks.captures.nodeList.onInspect(alpha.name, trigger);
+    const { html } = renderSection({ 11: setters[11].mock.calls[0][0] });
+    for (const text of ["节点详情", alpha.name, "原始名称", "HK、JP", "alpha.test", "443", "Direct group"]) {
+      expect(html).toContain(text);
+    }
+    expect(html).not.toMatch(/secret-|Indirect group|Provider group/);
+    mocks.captures.close(false);
+    expect(stateMock.setters[11]).toHaveBeenCalledWith(null);
+    mocks.captures.restoreFocus({ preventDefault: vi.fn() });
+    expect(trigger.focus).toHaveBeenCalled();
+    expect(mocks.store.renameNode).not.toHaveBeenCalled();
+  });
+
+  it("distinguishes missing previews from no direct membership and accepts endpointless nodes", () => {
+    mocks.store.nodes = [{ name: "Local", type: "direct" }];
+    const inspect = { 11: { name: "Local", trigger: {} } };
+    expect(renderSection(inspect).html).toContain("暂无可用的 YAML 预览");
+    mocks.store.generatedYaml = "proxy-groups: []\nproxies: []";
+    const { html } = renderSection(inspect);
+    expect(html).toContain("没有代理组直接引用");
+    expect(html).not.toMatch(/来源标签|原始名称|undefined/);
+    expect(renderSection({ 11: { name: "Removed" } }).html).not.toContain("节点详情");
   });
 
   it("resolves source tags, base names, duplicates, and deleted origin rows", () => {
@@ -462,7 +557,8 @@ describe("NodeManagementSection", () => {
   it("keeps search-hidden slots in place when dragging and moving with arrows", () => {
     const last = { ...nodes[0], name: "[HK] Gamma" };
     mocks.store.nodes = [...nodes, last];
-    renderSection({ 3: "HK", 9: last.name });
+    const onSelectNode = vi.fn();
+    renderSection({ 3: "HK", 9: last.name }, { onSelectNode });
     const { drag, moveNode, setNodeOrder } = mocks.captures.nodeList;
     const event = { preventDefault: vi.fn(), stopPropagation: vi.fn() };
     drag.rowProps(nodes[0].name).onDrop(event);
@@ -471,6 +567,7 @@ describe("NodeManagementSection", () => {
     expect(mocks.store.setNodeOrder).toHaveBeenCalledWith(nodes[0].name, 2, [nodes[0].name, last.name]);
     setNodeOrder(last.name, 2);
     expect(mocks.store.setNodeOrder).toHaveBeenCalledWith(last.name, 2, [nodes[0].name, nodes[1].name, last.name]);
+    expect(onSelectNode.mock.calls).toEqual([[last.name], [nodes[0].name], [last.name]]);
   });
 
   it("only treats a usable http(s) source as a proxy-provider output", () => {

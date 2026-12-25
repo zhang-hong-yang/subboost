@@ -112,7 +112,7 @@ vi.mock("@subboost/ui/components/ui/switch", () => ({
 vi.mock("@subboost/core/generator/proxy-groups", () => ({
   PROXY_GROUP_MODULES: [
     { id: "auto", name: "Auto", rules: [] },
-    { id: "fallback", name: "Fallback", rules: [] },
+    { id: "fallback", name: "Fallback", rules: [{ id: "reserved" }] },
   ],
 }));
 vi.mock("@subboost/core/proxy-group-name", () => ({
@@ -218,6 +218,7 @@ describe("ProxyGroupsCustomRules", () => {
     const url = "https://github.com/MetaCubeX/meta-rules-dat/raw/refs/heads/meta/geo/geosite/udemy.mrs";
     const { html, setters } = renderRules({ 0: "RULE-SET", 1: url, 2: "Custom Group" });
     expect(html).toContain("规则集 (RULE-SET)");
+    expect(html).toContain("预计添加到全局第 1 条");
     expect(html).toContain("添加后可在「已添加规则集」中管理");
     expect(mocks.captures.inputs).toHaveLength(1);
     mocks.captures.buttons.find((button) => button.children === "添加规则").onClick();
@@ -227,6 +228,44 @@ describe("ProxyGroupsCustomRules", () => {
     expect(mocks.store.addCustomRule).not.toHaveBeenCalled();
     expect(setters[1]).toHaveBeenCalledWith("");
     expect(mocks.captures.batchDialogs[0].defaultType).toBe("RULE-SET");
+  });
+
+  it("estimates the rule-set position locally before reserving a unique ID on add", () => {
+    mocks.rulesApi = { detectRuleSet: vi.fn() };
+    mocks.store.customRules = [{ id: "one", type: "DOMAIN", value: "example.org", target: "DIRECT" }];
+    const url = "https://example.test/geosite/reserved.mrs";
+    const { html } = renderRules({ 0: "RULE-SET", 1: url, 2: "Custom Group" });
+    expect(html).toContain("预计添加到全局第 2 条");
+    expect(mocks.rulesApi.detectRuleSet).not.toHaveBeenCalled();
+    expect(mocks.store.addModuleRules).not.toHaveBeenCalled();
+    mocks.captures.buttons.find((button) => button.children === "添加规则").onClick();
+    expect(mocks.store.addModuleRules).toHaveBeenCalledWith(
+      { kind: "custom", id: "custom-1" }, [expect.objectContaining({ id: "reserved-2", path: url })],
+    );
+  });
+
+  it("offers an earlier position without changing the normal add action", () => {
+    mocks.store.customRules = [{ id: "all", type: "DOMAIN-SUFFIX", value: "example.org", target: "DIRECT" }];
+    mocks.store.setRuleOrder = vi.fn();
+    const draft = { 1: "api.example.org", 2: "REJECT" };
+    const { html } = renderRules(draft);
+    expect(html).toContain("预计添加到全局第 2 条");
+    expect(html).toContain("流量会走 DIRECT");
+    expect(mocks.store.addCustomRule).not.toHaveBeenCalled();
+    mocks.captures.buttons.find((button) => button.children === "添加规则").onClick();
+    expect(mocks.store.setRuleOrder).not.toHaveBeenCalled();
+    renderRules(draft);
+    mocks.captures.buttons.find((button) => button.children === "改为第 1 条并添加").onClick();
+    expect(mocks.store.setRuleOrder).toHaveBeenCalledWith(["custom-rule:custom-rule-1", "custom-rule:all"]);
+    mocks.store.lockedRuleKeys = ["custom-rule:all"];
+    const locked = renderRules(draft).html;
+    expect(locked).toContain("该规则已锁定");
+    expect(locked).not.toContain("并添加");
+  });
+
+  it("avoids promising a position for an inactive target", () => {
+    mocks.store.customProxyGroups[0].enabled = false;
+    expect(renderRules({ 1: "example.org", 2: "Custom Group" }).html).toContain("目标组未启用");
   });
 
   it("detects remote text/yaml once and preserves input until successful completion", async () => {

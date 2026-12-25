@@ -232,24 +232,18 @@ describe("ProxyGroupsModuleCard", () => {
       ).value,
     ).toBe("");
 
-    const renderAdvancedContent = vi.fn((rulesContent, rulesCount) =>
-      React.createElement("section", null, "advanced-", rulesCount, rulesContent),
-    );
-    const html = renderToStaticMarkup(
-      React.createElement(
-        ProxyGroupsModuleCard,
-        props({
-          advancedMode: true,
-          renderAdvancedContent,
-          rulesContentOverride: React.createElement("span", null, "override rules"),
-          rulesCountOverride: 5,
-        })
-      )
-    );
-
-    expect(renderAdvancedContent).toHaveBeenCalledWith(expect.anything(), 5);
-    expect(html).toContain("advanced-5");
+    const card = props({
+      advancedMode: true,
+      memberEditor: React.createElement("button", null, "编辑成员"),
+      rulesContentOverride: React.createElement("span", null, "override rules"),
+      rulesCountOverride: 5,
+    });
+    const html = renderToStaticMarkup(React.createElement(ProxyGroupsModuleCard, card));
+    expect(html).toContain("编辑成员");
     expect(html).toContain("override rules");
+    const collapsed = renderToStaticMarkup(React.createElement(ProxyGroupsModuleCard, { ...card, isRulesExpanded: false }));
+    expect(collapsed).toContain("编辑成员");
+    expect(collapsed).not.toContain("override rules");
   });
 
   it("renders google scholar hint and hides optional controls for core modules", () => {

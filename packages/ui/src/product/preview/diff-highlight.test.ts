@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { YamlHighlight } from "./diff-highlight";
+import { configToYaml } from "@subboost/core/generator/yaml";
+import { YamlHighlight, type YamlFocusSection } from "./diff-highlight";
 
 const reactMocks = vi.hoisted(() => ({
   code: null as unknown,
@@ -54,6 +55,14 @@ function collectHtml(value: unknown): string[] {
   return html;
 }
 
+function collectCurrent(rendered: unknown) {
+  const marked: string[] = [];
+  visit(rendered, (node) => {
+    if ((node as { props?: Record<string, unknown> }).props?.["aria-current"] === "true") marked.push(collectText(node));
+  });
+  return marked;
+}
+
 describe("YamlHighlight", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -101,15 +110,15 @@ describe("YamlHighlight", () => {
     expect(collectHtml(rendered)).toEqual([]);
   });
 
-  it("allows forced highlighting for large content", () => {
-    reactMocks.useState.mockImplementationOnce(() => [true, vi.fn()]);
-    const content = `${"x".repeat(4001)}\nname: value`;
-
-    const rendered = YamlHighlight({ content });
-
-    const text = collectText(rendered);
-    expect(text).toContain("恢复纯文本");
-    expect(collectHtml(rendered).join("\n")).toContain("text-cyan-400");
+  it.each([true, false])("preserves the marked section when switching large YAML formatting (%s)", (forced) => {
+    const setHighlight = vi.fn();
+    reactMocks.useState.mockImplementationOnce(() => [forced, setHighlight]);
+    const content = "#".repeat(4001) + "\nproxies:";
+    const rendered = YamlHighlight({ content, focusSection: "proxies" });
+    expect(collectText(rendered)).toContain(forced ? "恢复纯文本" : "强制语法高亮");
+    expect(collectCurrent(rendered)).toEqual([forced ? "2" : "proxies:"]);
+    visit(rendered, (node) => (node as { props?: { onClick?: () => void } }).props?.onClick?.());
+    expect(setHighlight).toHaveBeenLastCalledWith(!forced);
   });
 
   it("focuses the active top-level section without adding text in large YAML files", () => {
@@ -117,12 +126,37 @@ describe("YamlHighlight", () => {
     for (const focusSection of ["proxy-groups", "rules"] as const) {
       const rendered = YamlHighlight({ content, focusSection });
       expect(collectText(rendered).endsWith(content)).toBe(true);
-      const marks: string[] = [];
-      visit(rendered, (node) => {
-        if ((node as { type?: string }).type === "mark") marks.push(collectText(node));
-      });
-      expect(marks).toEqual([focusSection + ":"]);
+      expect(collectCurrent(rendered)).toEqual([focusSection + ":"]);
     }
+  });
+
+  it("locates the selected output node, first chain and DNS without matching names in other sections", () => {
+    const name = 'HK "01", \u2028';
+    const content = configToYaml({
+      "mixed-port": 7890,
+      dns: { enable: true },
+      listeners: [{ name, type: "mixed", port: 7891 }],
+      proxies: [
+        { name: "HK, dialer-proxy: Foo", type: "direct" },
+        { name, type: "http", server: "example.org", port: 80, "dialer-proxy": 'Via "Japan"' },
+        { name: "US", type: "http", server: "example.net", port: 80, "dialer-proxy": "Relay" },
+      ],
+    });
+    const current = (yaml: string, focusSection: YamlFocusSection, focusNode?: string) =>
+      collectCurrent(YamlHighlight({ content: yaml, focusSection, focusNode }));
+    const proxies = content.split("\n").indexOf("proxies:") + 1;
+    expect(current(content, "proxies", name)).toEqual([String(proxies + 2)]);
+    expect(current(content, "proxies", "HK")).toEqual([String(proxies)]);
+    expect(current(content, "proxies")).toEqual([String(proxies)]);
+    expect(current(content, "chain")).toEqual([String(proxies + 2)]);
+    expect(current(content, "dns")).toEqual(["2"]);
+    expect(current(content, "overview")).toEqual([]);
+    const fallback = "# base\nmode: rule\nproxies:\n\nproxy-groups:";
+    expect(current(fallback, "chain")).toEqual(["5"]);
+    expect(current(fallback, "dns")).toEqual(["2"]);
+    const plain = content + "\n" + "#".repeat(4001);
+    expect(current(plain, "proxies", name)).toEqual([content.split("\n")[proxies + 1]]);
+    expect(current(plain, "overview")).toEqual([]);
   });
 
   it("locates the selected occurrence under rules and follows a moved rule", () => {
@@ -134,12 +168,8 @@ describe("YamlHighlight", () => {
       [["  - MATCH,DIRECT"], undefined],
     ] as const) {
       const content = ["proxies:", line, "rules:", ...rules].join("\n");
-      const current: string[] = [];
-      visit(YamlHighlight({ content, focusRule, focusSection: "rules" }), (node) => {
-        const props = (node as { props?: Record<string, unknown> }).props;
-        if (props?.["aria-current"] === "true") current.push(collectText(node));
-      });
-      expect(current).toEqual(expected ? [String(expected)] : []);
+      const rendered = YamlHighlight({ content, focusRule, focusSection: "rules" });
+      expect(collectCurrent(rendered)).toEqual(expected ? [String(expected)] : []);
     }
   });
 
@@ -153,6 +183,8 @@ describe("YamlHighlight", () => {
     try {
       YamlHighlight({ content, focusSection: "rules" });
       expect(panel.scrollLeft).toBe(0);
+      YamlHighlight({ content, focusSection: "overview" });
+      expect(panel.scrollTop).toBe(0);
       expect(target.scrollIntoView).not.toHaveBeenCalled();
       const focusRule = { index: 0, line };
       panel.scrollTop = 0;
@@ -174,10 +206,6 @@ describe("YamlHighlight", () => {
     const rendered = YamlHighlight({ content, focusRule: { index: 0, line } });
     expect(collectText(rendered)).toContain(content);
     expect(collectHtml(rendered)).toEqual([]);
-    const marks: string[] = [];
-    visit(rendered, (node) => {
-      if ((node as { type?: string }).type === "mark") marks.push(collectText(node));
-    });
-    expect(marks).toEqual([line]);
+    expect(collectCurrent(rendered)).toEqual([line]);
   });
 });

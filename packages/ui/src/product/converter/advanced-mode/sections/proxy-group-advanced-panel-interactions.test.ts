@@ -164,8 +164,6 @@ describe("ProxyGroupAdvancedPanel interactions", () => {
       target: { kind: "custom", id: "media", name: "Media" },
       advanced: {},
       onChange: vi.fn(),
-      rulesCount: 0,
-      rulesContent: null,
     });
 
     flattenElements(tree);
@@ -195,8 +193,6 @@ describe("ProxyGroupAdvancedPanel interactions", () => {
         excludedMembers: [{ kind: "reject" }],
       },
       onChange,
-      rulesCount: 1,
-      rulesContent: React.createElement("div", null, "rules"),
     });
     const elements = flattenElements(tree);
     const sourceCheckboxes = elements.filter((element) => element.type === "input" && element.props.type === "checkbox");
@@ -245,8 +241,6 @@ describe("ProxyGroupAdvancedPanel interactions", () => {
       target: { kind: "custom", id: "media", name: "Media" },
       advanced: {},
       onChange,
-      rulesCount: 0,
-      rulesContent: null,
     });
     let includedRows = flattenElements(tree).filter((element) => element.props.draggable);
 
@@ -261,8 +255,6 @@ describe("ProxyGroupAdvancedPanel interactions", () => {
       target: { kind: "custom", id: "media", name: "Media" },
       advanced: {},
       onChange,
-      rulesCount: 0,
-      rulesContent: null,
     });
     includedRows = flattenElements(tree).filter((element) => element.props.draggable);
 
@@ -271,14 +263,50 @@ describe("ProxyGroupAdvancedPanel interactions", () => {
     expect(mocks.stateSetters[0]).toHaveBeenCalledWith(null);
   });
 
+  it("only moves and removes matching nodes when searching, preserving hidden slots", () => {
+    mocks.generatedProxyGroups[0].proxies = ["US Source", "DIRECT", "Japan Source", "Extra Node"];
+    const onChange = vi.fn();
+    const elements = flattenElements(ProxyGroupAdvancedPanel({
+      target: { kind: "custom", id: "media", name: "Media" },
+      advanced: {}, query: "source", onChange,
+    }));
+    const handle = elements.find((el) => el.props["aria-label"] === "调整成员顺序 US Source")!;
+    const preventDefault = vi.fn();
+    handle.props.onKeyDown({ key: "Enter", preventDefault });
+    handle.props.onKeyDown({ key: "ArrowUp", preventDefault });
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+    expect(onChange).not.toHaveBeenCalled();
+    handle.props.onKeyDown({ key: "ArrowDown", preventDefault });
+    const us = { kind: "node", name: "US Source" };
+    const jp = { kind: "node", name: "Japan Source" };
+    expect(onChange).toHaveBeenCalledWith({
+      memberOrder: [jp, { kind: "direct" }, us, { kind: "node", name: "Extra Node" }],
+    });
+    elements.find((el) => el.props.title === "移除匹配的节点")!.props.onClick();
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ excludedMembers: [us, jp] }));
+    expect(elements.some((el) => el.props.title === "恢复默认成员")).toBe(false);
+  });
+
+  it("keeps cyclic candidates disabled and only removes matching groups", () => {
+    mocks.generatedProxyGroups = [
+      { name: "Media", proxies: ["Select", "Auto"] },
+      { name: "Other", proxies: ["Media"] },
+    ];
+    const onChange = vi.fn();
+    const render = (query: string) => flattenElements(ProxyGroupAdvancedPanel({
+      target: { kind: "custom", id: "media", name: "Media" }, advanced: {}, onChange, query,
+    }));
+    expect(render("other").find((el) => el.props["aria-label"] === "添加成员 Other")!.props.disabled).toBe(true);
+    render("auto").find((el) => el.props.title === "移除匹配的代理组")!.props.onClick();
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ excludedMembers: [{ kind: "module", id: "auto" }] }));
+  });
+
   it("adds and removes all nodes without changing proxy group members", () => {
     const onChange = vi.fn();
     const tree = ProxyGroupAdvancedPanel({
       target: { kind: "custom", id: "media", name: "Media" },
       advanced: { excludedMembers: [{ kind: "reject" }] },
       onChange,
-      rulesCount: 0,
-      rulesContent: null,
     });
     const elements = flattenElements(tree);
     const addAll = elements.find(
@@ -325,8 +353,6 @@ describe("ProxyGroupAdvancedPanel interactions", () => {
       target: { kind: "custom", id: "media", name: "Media" },
       advanced: {},
       onChange,
-      rulesCount: 0,
-      rulesContent: null,
     });
     const addAll = flattenElements(tree).find(
       (element) => element.type === "button" && element.props.title === "添加全部代理组",
@@ -371,8 +397,6 @@ describe("ProxyGroupAdvancedPanel interactions", () => {
         ],
       },
       onChange,
-      rulesCount: 0,
-      rulesContent: null,
     });
     const removeAll = flattenElements(tree).find(
       (element) => element.type === "button" && element.props.title === "移除全部代理组",
@@ -406,8 +430,6 @@ describe("ProxyGroupAdvancedPanel interactions", () => {
         memberOrder: [{ kind: "direct" }, { kind: "node", name: "Extra Node" }],
       },
       onChange,
-      rulesCount: 1,
-      rulesContent: null,
     });
     const restore = flattenElements(tree).find(
       (element) => element.type === "button" && element.props.title === "恢复默认成员",

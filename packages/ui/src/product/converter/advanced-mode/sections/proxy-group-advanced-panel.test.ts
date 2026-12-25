@@ -107,7 +107,7 @@ describe("ProxyGroupAdvancedPanel", () => {
     };
   });
 
-  it("renders source, region, enabled, excluded, and rules sections", () => {
+  it("renders source and region filters and both member lists", () => {
     const onChange = vi.fn();
     const html = renderToStaticMarkup(
       React.createElement(ProxyGroupAdvancedPanel, {
@@ -120,8 +120,6 @@ describe("ProxyGroupAdvancedPanel", () => {
           extraMembers: [{ kind: "direct" }],
         },
         onChange,
-        rulesCount: 0,
-        rulesContent: React.createElement("div", null, "rules-content"),
       }),
     );
 
@@ -134,18 +132,9 @@ describe("ProxyGroupAdvancedPanel", () => {
     expect(html).toContain("已启用成员");
     expect(html).toContain("未启用成员");
     expect(html).not.toContain("规则组");
-    expect(html).toContain("proxy-group-member-toolbar");
-    expect(html).toContain("whitespace-nowrap");
-    expect(html).toContain("proxy-group-member-heading-compact");
-    expect(html).toContain("proxy-group-member-action-button");
-    expect(html).toContain("proxy-group-member-action-full");
-    expect(html).toContain("proxy-group-member-action-medium");
-    expect(html).toContain("proxy-group-member-action-compact");
-    expect(html).toContain("proxy-group-member-count");
-    expect(html).not.toContain("sm:grid-cols-2");
-    expect(html).toContain("rules-content");
-    expect(html).toContain("还没有分流规则");
-    expect(html).toContain("max-h-52 space-y-1.5 overflow-y-auto pr-1 custom-scrollbar");
+    expect(html).toContain("overscroll-contain");
+    expect(html).toContain("移除全部节点");
+    expect(html).not.toContain("分流规则");
     expect(mocks.inputs.map((input) => input.value)).toEqual(["Source", "Japan"]);
     expect(mocks.buttons.map((button) => button.title)).toEqual(
       expect.arrayContaining([
@@ -180,8 +169,6 @@ describe("ProxyGroupAdvancedPanel", () => {
         target: { kind: "custom", id: "media", name: "Media" },
         advanced: {},
         onChange: vi.fn(),
-        rulesCount: 0,
-        rulesContent: null,
       }),
     );
 
@@ -205,18 +192,14 @@ describe("ProxyGroupAdvancedPanel", () => {
         target: { kind: "module", id: "auto", name: "Auto" },
         advanced: {},
         onChange: vi.fn(),
-        rulesCount: 2,
-        rulesContent: React.createElement("div", null, "existing-rules"),
       }),
     );
 
     expect(html).toContain("暂无可匹配的导入源");
     expect(html).toContain("暂无已启用成员");
-    expect(html.match(/0 节点/g)).toHaveLength(2);
-    expect(html.match(/0 代理组/g)).toHaveLength(2);
+    expect(mocks.buttons.filter((button) => button.title?.includes("全部")).every((button) => button.disabled)).toBe(true);
     expect(html).toContain("DIRECT");
     expect(html).toContain("REJECT");
-    expect(html).toContain("existing-rules");
     expect(html).not.toContain("还没有分流规则");
   });
 
@@ -242,8 +225,6 @@ describe("ProxyGroupAdvancedPanel", () => {
         target: { kind: "module", id: "auto", name: "Missing Generated Group" },
         advanced: {},
         onChange: vi.fn(),
-        rulesCount: 0,
-        rulesContent: React.createElement("div", null, "rules-content"),
       }),
     );
 
@@ -266,14 +247,12 @@ describe("ProxyGroupAdvancedPanel", () => {
         target: { kind: "module", id: "auto", name: "⚡ Auto" },
         advanced: {},
         onChange: vi.fn(),
-        rulesCount: 0,
-        rulesContent: null,
       }),
     );
 
     expect(html).toContain("US Source");
     expect(html).toContain("Japan Source");
-    expect(html).toContain("max-h-52 overflow-y-auto pr-1 custom-scrollbar flex flex-wrap gap-1.5");
+    expect(html).toContain('aria-label="已启用成员"');
     expect(html).not.toContain("暂无已启用成员");
   });
 
@@ -292,8 +271,6 @@ describe("ProxyGroupAdvancedPanel", () => {
         target: { kind: "custom", id: "media", name: "Media" },
         advanced: {},
         onChange: vi.fn(),
-        rulesCount: 0,
-        rulesContent: null,
       }),
     );
 

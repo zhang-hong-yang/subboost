@@ -82,6 +82,7 @@ function makeProps(overrides: Partial<React.ComponentProps<typeof NodeManagement
   return {
     drag: { draggingId: null, overId: null, handleProps: vi.fn(), rowProps: vi.fn() },
     nodes: [alpha, beta],
+    onInspect: vi.fn(),
     deletedMarkedNodes: [{ originName: "Deleted", name: "[HK] Deleted" }],
     visibleNodes: [alpha, beta],
     visibleDeletedMarkedNodes: [{ originName: "Deleted", name: "[HK] Deleted" }],
@@ -169,11 +170,38 @@ describe("NodeManagementNodeList", () => {
     expect(html).toContain("源名: Deleted");
   });
 
+  it("selects a node from its badge or row background without intercepting other controls", () => {
+    const onSelectNode = vi.fn();
+    const selectedRow = { current: null };
+    const props = makeProps({ onSelectNode, selectedNode: beta.name, selectedRow });
+    const tree = renderTree(props);
+    const rows = collectElements(tree, (element) => !!element.props.onClickCapture);
+    expect(rows).toHaveLength(2);
+    expect(rows[0].props["aria-current"]).toBeUndefined();
+    expect(rows[1].props["aria-current"]).toBe(true);
+    expect(rows[1].props.ref).toBe(selectedRow);
+    const select = collectElements(tree, (el) => el.props["aria-label"] === `定位节点预览 ${alpha.name}`)[0];
+    expect(select.props["aria-pressed"]).toBe(false);
+    select.props.onClick();
+    expect(onSelectNode).toHaveBeenCalledWith(alpha.name);
+    rows[1].props.onClickCapture({ target: { closest: () => null } });
+    expect(onSelectNode).toHaveBeenLastCalledWith(beta.name);
+    rows[0].props.onClickCapture({ target: { closest: () => select } });
+    expect(onSelectNode).toHaveBeenCalledTimes(2);
+    expect(props.onInspect).not.toHaveBeenCalled();
+    expect(props.setNodeOrder).not.toHaveBeenCalled();
+    expect(props.removeNode).not.toHaveBeenCalled();
+  });
+
   it("handles list actions for rename, listener ports, ordering, delete, and restore", () => {
     const props = makeProps();
     const tree = renderTree(props);
     const buttons = collectElements(tree, (element) => typeof element.props.label === "string");
     const inputs = collectInputs(tree);
+
+    const trigger = collectElements(tree, (element) => element.props["aria-label"] === `查看节点详情 ${alpha.name}`)[0];
+    trigger.props.onClick({ currentTarget: trigger });
+    expect(props.onInspect).toHaveBeenCalledWith(alpha.name, trigger);
 
     buttons.find((button) => button.props.label === "恢复原名: Original Alpha")?.props.onClick();
     expect(props.restoreNodeName).toHaveBeenCalledWith(alpha.name);

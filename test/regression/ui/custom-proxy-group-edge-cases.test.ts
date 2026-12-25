@@ -52,7 +52,7 @@ vi.mock("@subboost/ui/product/interactions", () => ({
 }));
 
 import { PROXY_GROUP_MODULES } from "@subboost/core/generator/proxy-groups";
-import { ProxyGroupAdvancedPanel } from "../../../packages/ui/src/product/converter/advanced-mode/sections/proxy-group-advanced-panel";
+import { ProxyGroupMemberEditor } from "../../../packages/ui/src/product/converter/advanced-mode/sections/proxy-group-member-editor";
 import {
   ProxyGroupRuleMoveMenu,
   ProxyGroupRuleSetRow,
@@ -149,6 +149,16 @@ function baseStore() {
 }
 
 describe("UI component coverage: custom proxy groups", () => {
+  it("opens the matching custom group without closing other groups", () => {
+    const { tree } = renderPanel({ 0: new Set(["other"]) });
+    const reveal = collectElements(tree, (el) => !!el.props.onReveal)[0].props.onReveal;
+    reveal({ kind: "代理组", group: sourceGroup.name });
+    reveal({ kind: "组内规则", group: "Unknown" });
+    expect(stateMock.setters[0]).not.toHaveBeenCalled();
+    reveal({ kind: "组内规则", group: sourceGroup.name });
+    expect(stateMock.setters[0].mock.results[0].value).toEqual(new Set(["other", sourceGroup.id]));
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.store = baseStore();
@@ -178,8 +188,8 @@ describe("UI component coverage: custom proxy groups", () => {
   it("uses an empty advanced object and merges patches without erasing existing settings", () => {
     let result = renderPanel();
     let sourceCard = result.moduleCards.find((card) => card.module.id === sourceGroup.id);
-    let advancedElement = sourceCard.renderAdvancedContent("rules", 1) as React.ReactElement<Record<string, any>>;
-    expect(advancedElement.type).toBe(ProxyGroupAdvancedPanel);
+    let advancedElement = sourceCard.memberEditor as React.ReactElement<Record<string, any>>;
+    expect(advancedElement.type).toBe(ProxyGroupMemberEditor);
     expect(advancedElement.props.advanced).toEqual({});
     advancedElement.props.onChange({ includeAll: true });
     expect(mocks.store.updateCustomProxyGroup).toHaveBeenCalledWith(sourceGroup.id, {
@@ -189,8 +199,7 @@ describe("UI component coverage: custom proxy groups", () => {
     mocks.store.customProxyGroups = [{ ...sourceGroup, advanced: { excludeRegex: "test" } }];
     result = renderPanel();
     sourceCard = result.moduleCards[0];
-    advancedElement = sourceCard.renderAdvancedContent("rules", 0) as React.ReactElement<Record<string, any>>;
-    expect(advancedElement.props.rulesContent).toBeNull();
+    advancedElement = sourceCard.memberEditor as React.ReactElement<Record<string, any>>;
     advancedElement.props.onChange({ includeAll: true });
     expect(mocks.store.updateCustomProxyGroup).toHaveBeenCalledWith(sourceGroup.id, {
       advanced: { excludeRegex: "test", includeAll: true },

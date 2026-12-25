@@ -27,7 +27,7 @@ export function getGeneratedConfigPreview(yaml: string | undefined) {
     const rules = Array.isArray(config.rules) && config.rules.every((rule) => typeof rule === "string")
       ? config.rules : undefined;
     const ruleProviders = config["rule-providers"];
-    return { nodes, proxyGroups, policyContext, rules, ruleProviders };
+    return { config, nodes, proxyGroups, policyContext, rules, ruleProviders };
   } catch {
     return undefined;
   }

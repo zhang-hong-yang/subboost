@@ -187,9 +187,8 @@ describe("ProxyGroupsCustomGroupsPanel card props", () => {
     expect(card.advancedSettingsActive).toBe(false);
     card.onOpenAdvancedSettings();
 
-    const advanced = card.renderAdvancedContent(React.createElement("div", null, "rules"), 2) as React.ReactElement<any>;
+    const advanced = card.memberEditor as React.ReactElement<any>;
     advanced.props.onChange({ regions: ["us"] });
-    const emptyAdvanced = card.renderAdvancedContent(React.createElement("div", null, "rules"), 0) as React.ReactElement<any>;
 
     expect(mocks.store.updateCustomProxyGroup).toHaveBeenCalledWith("custom-1", { enabled: true });
     expect(mocks.store.removeCustomProxyGroup).toHaveBeenCalledWith("custom-1");
@@ -200,7 +199,5 @@ describe("ProxyGroupsCustomGroupsPanel card props", () => {
     expect(mocks.store.updateCustomProxyGroup).toHaveBeenCalledWith("custom-1", {
       advanced: { sourceIds: ["old-source"], regions: ["us"] },
     });
-    expect(advanced.props.rulesContent).not.toBeNull();
-    expect(emptyAdvanced.props.rulesContent).toBeNull();
   });
 });

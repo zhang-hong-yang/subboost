@@ -129,7 +129,7 @@ export function ProxyGroupsModuleCard({
   rulesCountOverride,
   advancedMode = false,
   nodeCount = 0,
-  renderAdvancedContent,
+  memberEditor,
 }: {
   module: ProxyGroupModule;
   hidden?: boolean;
@@ -181,7 +181,7 @@ export function ProxyGroupsModuleCard({
   rulesCountOverride?: number;
   advancedMode?: boolean;
   nodeCount?: number;
-  renderAdvancedContent?: (rulesContent: React.ReactNode, rulesCount: number) => React.ReactNode;
+  memberEditor?: React.ReactNode;
 }) {
   const effectiveRules = getEffectiveModuleRuleItems(module, ruleSetsByTarget, hiddenPresetRuleIds);
   const excludedRuleIds = getExcludedModuleRuleIds(module.id, hiddenPresetRuleIds);
@@ -191,7 +191,6 @@ export function ProxyGroupsModuleCard({
   const hasRuleManagement = rulesContentOverride !== undefined
     ? totalRules > 0
     : module.rules.length + extraRules.length + excludedCount + manualRules.length > 0;
-  const hasExpandedContent = hasRuleManagement || advancedMode;
   const showGeminiScholarHint = !isEditing && (module.id === "gemini" || module.id === "google-scholar");
   const effectiveGroupType = groupType ?? (module.groupType as ProxyGroupTypeMenuValue);
   const typeLabel =
@@ -239,10 +238,10 @@ export function ProxyGroupsModuleCard({
       <div
         className={cn(
           "relative grid grid-cols-[auto_minmax(0,1fr)] sm:grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-2 py-2",
-          hasExpandedContent && !isEditing && "cursor-pointer"
+          hasRuleManagement && !isEditing && "cursor-pointer"
         )}
       >
-        {hasExpandedContent && !isEditing && (
+        {hasRuleManagement && !isEditing && (
           <button
             type="button"
             className="absolute inset-0 z-0 cursor-pointer rounded-none transition-colors hover:bg-ink/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring-inset"
@@ -252,7 +251,7 @@ export function ProxyGroupsModuleCard({
             title={isRulesExpanded ? "收起" : "展开"}
           />
         )}
-        {!isEditing && (hasExpandedContent ? (
+        {!isEditing && (hasRuleManagement ? (
           isRulesExpanded ? (
             <ChevronDown className="pointer-events-none relative z-10 h-4 w-4 shrink-0 text-fg-50" aria-hidden="true" />
           ) : (
@@ -265,7 +264,7 @@ export function ProxyGroupsModuleCard({
           className={cn(
             "min-w-0",
             isEditing && "col-span-3",
-            hasExpandedContent && !isEditing && "pointer-events-none relative z-10",
+            hasRuleManagement && !isEditing && "pointer-events-none relative z-10",
           )}
         >
           {isEditing ? (
@@ -368,6 +367,7 @@ export function ProxyGroupsModuleCard({
               className="pointer-events-auto"
               onClick={(e) => e.stopPropagation()}
             />
+            {advancedMode && memberEditor}
             {onOpenAdvancedSettings && (
               <Button
                 type="button"
@@ -406,10 +406,7 @@ export function ProxyGroupsModuleCard({
         )}
       </div>
 
-      {isRulesExpanded &&
-        (advancedMode && renderAdvancedContent
-          ? renderAdvancedContent(rulesContent, totalRules)
-          : rulesContent)}
+      {isRulesExpanded && rulesContent}
     </div>
   );
 }
