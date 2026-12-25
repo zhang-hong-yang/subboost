@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
 import { setConfigDraftUserScope, useConfigStore } from "@subboost/ui/store/config-store";
+import { resolveHealthCheckState } from "@subboost/ui/store/config-store/definitions";
 import { consumeAuthConfigHandoff } from "@subboost/ui/store/config-store/auth-handoff";
 import { useUserStore, type User } from "@subboost/ui/store/user-store";
 import { useUIStore } from "@subboost/ui/store/ui-store";
@@ -76,6 +77,10 @@ function HomeSurfaceInner({ adapter }: Props) {
     ruleProviderBaseUrl,
     testUrl,
     testInterval,
+    testTimeout,
+    testTolerance,
+    testLazy,
+    testExpectedStatus,
     sharedHealthChecks,
     cnIpNoResolve,
     experimentalCnUseCnRuleSet,
@@ -122,6 +127,10 @@ function HomeSurfaceInner({ adapter }: Props) {
     ruleProviderBaseUrl,
     testUrl,
     testInterval,
+    testTimeout,
+    testTolerance,
+    testLazy,
+    testExpectedStatus,
     sharedHealthChecks,
     cnIpNoResolve,
     experimentalCnUseCnRuleSet,
@@ -150,6 +159,7 @@ function HomeSurfaceInner({ adapter }: Props) {
     useConfigStore.setState((state) => ({
       ...state,
       ...handoff,
+      ...resolveHealthCheckState(handoff, state),
       parseErrors: [],
       isLoading: false,
       generatedYaml: "",

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { loadMihomoYaml } from "../config/yaml-schema";
 import { BaseConfigYamlError, generateClashConfig, generateClashYaml } from "./index";
 import type { ParsedNode } from "@subboost/core/types/node";
 import { buildGenerateOptionsFromConfig } from "@subboost/core/subscription/config-utils";
@@ -18,6 +19,48 @@ function ssNode(patch: Partial<ParsedNode> = {}): ParsedNode {
 const REALITY_PUBLIC_KEY = "A".repeat(43);
 
 describe("generateClashConfig", () => {
+  it("exports probe settings on shared, individual and dialer groups with correct YAML types", () => {
+    const yaml = generateClashYaml({
+      nodes: [ssNode()],
+      userConfig: {
+        enabledGroups: ["auto"], testUrl: "https://local.subboost.test/default", testInterval: 120,
+        testTimeout: 4200, testTolerance: 66, testLazy: false, testExpectedStatus: "204", sharedHealthChecks: true,
+      },
+      customProxyGroups: [
+        { id: "test", name: "Test", emoji: "", groupType: "url-test", advanced: { testTolerance: 99 } },
+        { id: "solo", name: "Solo", emoji: "", groupType: "url-test", advanced: { testTimeout: 2000 } },
+      ],
+      dialerProxyGroups: [
+        { id: "relay", name: "Relay", type: "fallback", relayNodes: ["Node"], targetNodes: [],
+          testUrl: "https://local.subboost.test/relay", testInterval: 30, testLazy: true },
+      ],
+    });
+    const parsed = loadMihomoYaml(yaml);
+    expect(parsed).toMatchObject({
+      "proxy-groups": [
+        { name: "⚡ 自动选择", use: ["subboost_shared_1"], tolerance: 66 },
+        { name: "Relay", type: "fallback", url: "https://local.subboost.test/relay",
+          interval: 30, lazy: true, timeout: 4200, "expected-status": "204" },
+        { name: "Test", use: ["subboost_shared_1"], tolerance: 99 },
+        { name: "Solo", proxies: ["Node"], timeout: 2000, tolerance: 66 },
+      ],
+      "proxy-providers": { subboost_shared_1: { "health-check": {
+        url: "https://local.subboost.test/default", interval: 120, lazy: false, timeout: 4200, "expected-status": "204",
+      } } },
+    });
+  });
+
+  it("keeps the default probe for invalid saved values while retaining valid fields", () => {
+    const options = { nodes: [ssNode()], userConfig: { enabledGroups: ["auto"] } };
+    const defaults = generateClashConfig(options)["proxy-groups"];
+    const actual = generateClashConfig({
+      ...options,
+      userConfig: { ...options.userConfig, testUrl: "ftp://bad", testInterval: -2, testTimeout: 1234 },
+      proxyGroupAdvanced: { auto: { testUrl: "invalid", testTimeout: -5, testExpectedStatus: "500-200" } },
+    });
+    expect(actual["proxy-groups"]).toEqual([{ ...defaults?.[0], timeout: 1234 }]);
+  });
+
   it("treats explicit empty base YAML as a strict patch instead of re-adding defaults", () => {
     const config = generateClashConfig({
       nodes: [ssNode()],

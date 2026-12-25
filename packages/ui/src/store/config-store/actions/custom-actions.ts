@@ -20,6 +20,7 @@ type CustomActions = Pick<
   | "updateCustomRule"
   | "removeCustomRule"
   | "setRuleOrder"
+  | "toggleRuleLock"
   | "addCustomProxyGroup"
   | "removeCustomProxyGroup"
   | "updateCustomProxyGroup"
@@ -69,7 +70,7 @@ function retargetBuiltinRuleEdits(edits: BuiltinRuleEdits, from: string, to: str
 }
 
 export function createCustomActions(
-  _set: SetState,
+  set: SetState,
   _get: GetState,
   setAndGenerateConfig: SetAndGenerateConfig,
 ): CustomActions {
@@ -130,6 +131,15 @@ export function createCustomActions(
           ruleOrder: normalizeRuleOrderForState({ ...state, customRules: nextCustomRules }),
         };
       });
+    },
+
+    toggleRuleLock: (key) => {
+      if (!key || key === "special:match") return;
+      set(({ lockedRuleKeys }) => ({
+        lockedRuleKeys: lockedRuleKeys.includes(key)
+          ? lockedRuleKeys.filter((item) => item !== key)
+          : [...lockedRuleKeys, key],
+      }));
     },
 
     setRuleOrder: (order: string[], allRulesMode?: boolean) => {

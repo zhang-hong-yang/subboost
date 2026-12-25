@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { HelpCircle, Menu, Plus } from "lucide-react";
 import type { ParsedNode } from "@subboost/core/types/node";
 import { Button } from "@subboost/ui/components/ui/button";
@@ -70,6 +71,21 @@ export function SourceTypeChoices({
   );
 }
 
+function ImportProgress() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const start = Date.now();
+    const timer = window.setInterval(() => setSeconds(Math.floor((Date.now() - start) / 1000)), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  return (
+    <span role="status" className="text-xs text-indigo-400 tabular-nums">
+      正在获取订阅<span aria-hidden="true"> · {seconds} 秒</span>
+    </span>
+  );
+}
+
 export function SourceStatusPopover({
   source,
   nodes,
@@ -77,6 +93,7 @@ export function SourceStatusPopover({
   source: SubscriptionSource;
   nodes: ParsedNode[];
 }) {
+  if (source.type === "url" && source.parsing) return <ImportProgress />;
   if (!source.parsed || source.nodeCount === undefined) return null;
 
   const userInfo = getSubscriptionUserInfoDisplay(source.subscriptionUserInfo, nodes);

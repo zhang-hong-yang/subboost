@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getGeneratedPolicyTargetContext } from "./generated-policy-targets";
+import { getGeneratedConfigPreview, getGeneratedPolicyTargetContext } from "./generated-policy-targets";
 
 describe("generated policy targets", () => {
   it("uses the actual generated groups and nodes in their fallback order", () => {
@@ -13,8 +13,16 @@ describe("generated policy targets", () => {
 
   it("does not infer a policy context from empty or invalid generated YAML", () => {
     expect(getGeneratedPolicyTargetContext("")).toBeUndefined();
+    expect(getGeneratedConfigPreview("# draft")).toBeUndefined();
+    expect(getGeneratedConfigPreview("proxy-groups: {}\nproxies: []")).toBeUndefined();
     expect(getGeneratedPolicyTargetContext("proxy-groups: [")).toBeUndefined();
     expect(getGeneratedPolicyTargetContext("proxy-groups: []")).toBeUndefined();
+  });
+
+  it("keeps rules visible when generated node and group lists are empty", () => {
+    expect(getGeneratedConfigPreview("proxy-groups:\nproxies:\nrules:\n  - MATCH,DIRECT")).toMatchObject({
+      nodes: [], proxyGroups: [], rules: ["MATCH,DIRECT"],
+    });
   });
 
   it("ignores malformed generated entries while retaining real groups and nodes", () => {

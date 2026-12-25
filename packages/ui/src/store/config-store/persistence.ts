@@ -1,3 +1,4 @@
+import { normalizeHealthCheckOptions } from "@subboost/core/config/health-check";
 import type { ConfigState } from "./definitions";
 import { safeParseJsonObject } from "@subboost/core/json";
 import { normalizeNodeNameFilterConfig } from "@subboost/core/subscription/node-name-filter";
@@ -86,8 +87,7 @@ export function normalizePersistedConfigState(
     ...(typeof state.dnsYaml === "string" ? { dnsYaml: state.dnsYaml } : {}),
     ...(typeof state.mixedPort === "number" ? { mixedPort: state.mixedPort } : {}),
     ...(typeof state.allowLan === "boolean" ? { allowLan: state.allowLan } : {}),
-    ...(typeof state.testUrl === "string" ? { testUrl: state.testUrl } : {}),
-    ...(typeof state.testInterval === "number" ? { testInterval: state.testInterval } : {}),
+    ...normalizeHealthCheckOptions(state),
     sharedHealthChecks: state.sharedHealthChecks === true,
     ...(typeof state.ruleProviderBaseUrl === "string" ? { ruleProviderBaseUrl: state.ruleProviderBaseUrl } : {}),
     ...(typeof state.proxyGroupAdvancedModeEnabled === "boolean"
@@ -108,8 +108,7 @@ export function partializeConfigState(state: ConfigState): Partial<ConfigState> 
     dnsYaml: state.dnsYaml,
     mixedPort: state.mixedPort,
     allowLan: state.allowLan,
-    testUrl: state.testUrl,
-    testInterval: state.testInterval,
+    ...normalizeHealthCheckOptions(state),
     sharedHealthChecks: state.sharedHealthChecks,
     ruleProviderBaseUrl: state.ruleProviderBaseUrl,
     proxyGroupAdvancedModeEnabled: state.proxyGroupAdvancedModeEnabled,

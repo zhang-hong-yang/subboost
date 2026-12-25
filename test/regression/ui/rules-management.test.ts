@@ -14,6 +14,8 @@ const stateMock = vi.hoisted(() => {
 });
 
 const mocks = vi.hoisted(() => ({
+  query: "",
+  locate: vi.fn(),
   store: {} as Record<string, any>,
   entries: [] as Array<Record<string, any>>,
   confirmDialog: vi.fn(),
@@ -26,7 +28,7 @@ vi.mock("react", async (importOriginal) => {
     ...actual,
     useCallback: (fn: unknown) => fn,
     useMemo: (factory: () => unknown) => factory(),
-    useState: () => [stateMock.value, stateMock.setter],
+    useState: (initial: unknown) => initial === "" ? [mocks.query, vi.fn()] : [stateMock.value, stateMock.setter],
   };
 });
 vi.mock("../../../node_modules/react/index.js", async (importOriginal) => {
@@ -35,12 +37,18 @@ vi.mock("../../../node_modules/react/index.js", async (importOriginal) => {
     ...actual,
     useCallback: (fn: unknown) => fn,
     useMemo: (factory: () => unknown) => factory(),
-    useState: () => [stateMock.value, stateMock.setter],
+    useState: (initial: unknown) => initial === "" ? [mocks.query, vi.fn()] : [stateMock.value, stateMock.setter],
   };
 });
 vi.mock("lucide-react", () => ({
+  GripVertical: () => null,
+  Lock: () => null,
+  LockOpen: () => null,
+  Pencil: () => null,
   ArrowDown: () => null,
   ArrowUp: () => null,
+  Search: () => null,
+  FileCode2: () => null,
   ListOrdered: () => null,
 }));
 vi.mock("@subboost/ui/components/ui/badge", () => ({
@@ -93,12 +101,13 @@ function renderSection(overrides: Record<string, unknown> = {}) {
     setRuleOrder: vi.fn(),
     ...overrides,
   };
-  return RulesManagementSection({ isExpanded: true, onToggle: vi.fn() });
+  return RulesManagementSection({ onLocateRule: mocks.locate });
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   stateMock.value = {};
+  mocks.query = "";
   mocks.entries = [
     {
       key: "module:geo",
@@ -135,7 +144,7 @@ describe("public RulesManagementSection extra branches", () => {
   it("keeps disabled order controls as no-ops", () => {
     stateMock.value = { "module:geo": "1", "special:match": "2" };
     const tree = renderSection();
-    const orderInputs = collectElements(tree, (element) => (element.props as any).title === "最终规则行号（1=最前）");
+    const orderInputs = collectElements(tree, (element) => element.props.inputMode === "numeric");
     const upButtons = collectElements(tree, (element) => element.props.label === "上移规则");
     const downButtons = collectElements(tree, (element) => element.props.label === "下移规则");
 
@@ -153,14 +162,14 @@ describe("public RulesManagementSection extra branches", () => {
   it("ignores invalid absolute order and removes stale MATCH drafts", () => {
     stateMock.value = { "custom:one": "bad", "special:match": "1" };
     const invalidTree = renderSection();
-    const invalidInput = collectElements(invalidTree, (element) => (element.props as any).title === "最终规则行号（1=最前）")[1];
+    const invalidInput = collectElements(invalidTree, (element) => element.props.inputMode === "numeric")[1];
     invalidInput.props.onKeyDown({ key: "Enter" });
     invalidInput.props.onBlur();
     expect(mocks.store.setRuleOrder).not.toHaveBeenCalled();
 
     stateMock.value = { "module:geo": "2", "special:match": "1" };
     const allRulesTree = renderSection({ ruleOrder: ["module:geo", "custom:one"] });
-    const moduleInput = collectElements(allRulesTree, (element) => (element.props as any).title === "最终规则行号（1=最前）")[0];
+    const moduleInput = collectElements(allRulesTree, (element) => element.props.inputMode === "numeric")[0];
     moduleInput.props.onBlur();
     expect(mocks.store.setRuleOrder).toHaveBeenCalledWith(["custom:one", "module:geo"]);
     expect(stateMock.value).toEqual({});

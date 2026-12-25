@@ -10,6 +10,7 @@ import { confirmDialog } from "@subboost/ui/components/ui/confirm-dialog";
 import { toast } from "@subboost/ui/components/ui/toaster";
 import { useUserStore } from "@subboost/ui/store/user-store";
 import { useConfigStore, type SubBoostTemplateConfig } from "@subboost/ui/store/config-store";
+import { normalizeHealthCheckOptions } from "@subboost/core/config/health-check";
 import { builtinIdToType } from "@subboost/core/templates/builtin";
 import { formatDateInBeijing } from "@subboost/core/time/beijing";
 import {
@@ -79,6 +80,8 @@ function TemplateLibraryInner({ adapter }: Props) {
     template,
     enabledProxyGroups,
     hiddenProxyGroups,
+    proxyGroupAdvanced,
+    proxyGroupAdvancedModeEnabled,
     customProxyGroups,
     customRuleSets,
     builtinRuleEdits,
@@ -91,6 +94,10 @@ function TemplateLibraryInner({ adapter }: Props) {
     allowLan,
     testUrl,
     testInterval,
+    testTimeout,
+    testTolerance,
+    testLazy,
+    testExpectedStatus,
     sharedHealthChecks,
     ruleProviderBaseUrl,
     cnIpNoResolve,
@@ -301,6 +308,14 @@ function TemplateLibraryInner({ adapter }: Props) {
           template,
           enabledProxyGroups,
           hiddenProxyGroups,
+          // 仅分享组策略和健康检查参数，排除节点、来源及本地筛选条件。
+          proxyGroupAdvanced: Object.fromEntries(
+            Object.entries(proxyGroupAdvanced ?? {}).map(([id, group]) => [
+              id,
+              { groupType: group.groupType, strategy: group.strategy, ...normalizeHealthCheckOptions(group) },
+            ])
+          ),
+          proxyGroupAdvancedModeEnabled,
           customProxyGroups,
           customRuleSets,
           builtinRuleEdits,
@@ -313,6 +328,10 @@ function TemplateLibraryInner({ adapter }: Props) {
           allowLan,
           testUrl,
           testInterval,
+          testTimeout,
+          testTolerance,
+          testLazy,
+          testExpectedStatus,
           sharedHealthChecks,
           ruleProviderBaseUrl,
           cnIpNoResolve,

@@ -5,7 +5,7 @@ import { normalizePersistedRuleOrder } from "@subboost/core/generator/rules";
 import { PROXY_GROUP_MODULES } from "@subboost/core/generator/proxy-groups";
 import { normalizeRuleModelFromConfig } from "@subboost/core/rules/rule-model";
 import { resolveProxyGroupAdvancedModeEnabled } from "@subboost/core/proxy-group-advanced-mode";
-import type { ConfigActions, SubBoostTemplateConfig } from "../definitions";
+import { resolveHealthCheckState, type ConfigActions, type SubBoostTemplateConfig } from "../definitions";
 import type { GetState, SetAndGenerateConfig, SetState } from "../store-types";
 
 type TemplateActions = Pick<
@@ -49,6 +49,7 @@ export function createTemplateActions(
         customRuleSets: [],
         builtinRuleEdits: {},
         ruleOrder: [],
+        lockedRuleKeys: [],
         moduleRuleEditWarningAccepted: false,
       }));
     },
@@ -152,6 +153,7 @@ export function createTemplateActions(
           moduleRuleEditWarningAccepted: false,
           customRules: nextCustomRules,
           ruleOrder: nextRuleOrder,
+          lockedRuleKeys: shouldRefreshRuleOrder ? [] : state.lockedRuleKeys,
           cnIpNoResolve:
             typeof config.cnIpNoResolve === "boolean" ? config.cnIpNoResolve : state.cnIpNoResolve,
           experimentalCnUseCnRuleSet:
@@ -168,10 +170,8 @@ export function createTemplateActions(
           dnsYaml: typeof config.dnsYaml === "string" ? config.dnsYaml : state.dnsYaml,
           mixedPort: typeof config.mixedPort === "number" ? config.mixedPort : state.mixedPort,
           allowLan: typeof config.allowLan === "boolean" ? config.allowLan : state.allowLan,
-          testUrl: typeof config.testUrl === "string" ? config.testUrl : state.testUrl,
+          ...resolveHealthCheckState(config, state),
           sharedHealthChecks: config.sharedHealthChecks === true,
-          testInterval:
-            typeof config.testInterval === "number" ? config.testInterval : state.testInterval,
           ruleProviderBaseUrl:
             typeof config.ruleProviderBaseUrl === "string"
               ? config.ruleProviderBaseUrl

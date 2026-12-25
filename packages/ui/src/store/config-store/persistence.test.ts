@@ -10,6 +10,22 @@ import {
 } from "./persistence";
 
 describe("config store persistence", () => {
+  it("round trips explicit health checks, preserving zero and false and dropping malformed values", () => {
+    const checks = {
+      testUrl: "https://test.example.org",
+      testInterval: 0,
+      testTimeout: 2500,
+      testTolerance: 0,
+      testLazy: false,
+      testExpectedStatus: "200-299/304",
+    };
+    const payload = partializeConfigState({ ...initialState, ...checks });
+    expect(normalizePersistedConfigState(payload)).toMatchObject(checks);
+    const invalid = normalizePersistedConfigState({ ...payload, testTimeout: -1, testLazy: "false" });
+    expect(invalid.testTimeout).toBeUndefined();
+    expect(invalid.testLazy).toBeUndefined();
+  });
+
   it("continues without storage when its getter fails or no browser exists", () => {
     const missing = createSafeConfigDraftStorage(() => null);
     const throwing = createSafeConfigDraftStorage(() => {

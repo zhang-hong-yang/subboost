@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Check, ChevronDown, ChevronUp, Pencil, RotateCcw, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, GripVertical, Pencil, RotateCcw, Trash2, X } from "lucide-react";
 import { Badge } from "@subboost/ui/components/ui/badge";
 import { IconButton } from "@subboost/ui/components/ui/icon-button";
 import { Input } from "@subboost/ui/components/ui/input";
@@ -9,6 +9,7 @@ import { ProtocolBadge } from "@subboost/ui/components/ui/protocol-badge";
 import { toast } from "@subboost/ui/components/ui/toaster";
 import { formatNodeNameFromTemplate } from "@subboost/core/node-name-template";
 import { cn } from "@subboost/ui/lib/utils";
+import type { useRowDrag } from "@subboost/ui/product/converter/use-row-drag";
 import type { ParsedNode } from "@subboost/core/types/node";
 
 type NodeNameParts = {
@@ -21,9 +22,10 @@ type NodeNameParts = {
 type DeletedMarkedNode = { originName: string; name: string };
 
 const ORIGIN_NAME_KEY = "_originName";
-const NODE_LIST_HEIGHT_CLASS = "space-y-1 max-h-96 overflow-y-auto custom-scrollbar pr-1";
+const NODE_LIST_HEIGHT_CLASS = "min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain custom-scrollbar pr-1";
 
 export function NodeManagementNodeList({
+  drag,
   nodes,
   deletedMarkedNodes,
   visibleNodes,
@@ -51,6 +53,7 @@ export function NodeManagementNodeList({
   removeNode,
   restoreDeletedNode,
 }: {
+  drag: ReturnType<typeof useRowDrag>;
   nodes: ParsedNode[];
   deletedMarkedNodes: DeletedMarkedNode[];
   visibleNodes: ParsedNode[];
@@ -81,12 +84,15 @@ export function NodeManagementNodeList({
   return (
     <>
           {nodes.length === 0 && deletedMarkedNodes.length === 0 ? (
-            <div className="text-xs text-fg-40 py-4 text-center">请先在上方导入节点</div>
+            <div className="text-xs text-fg-40 py-4 text-center">请先在「导入」中添加节点</div>
           ) : nodeSearchKeyword.trim() && visibleNodes.length === 0 && visibleDeletedMarkedNodes.length === 0 ? (
             <div className="text-xs text-fg-40 py-4 text-center">未找到匹配节点</div>
           ) : (
             <div className={NODE_LIST_HEIGHT_CLASS}>
-              {visibleNodes.map((node) => {
+              {nodeSearchKeyword.trim() && visibleNodes.length > 0 && (
+                <p className="pb-1 text-[11px] text-fg-50">拖动和箭头只调整搜索结果，序号按全部有效节点计算。</p>
+              )}
+              {visibleNodes.map((node, index) => {
                 const parts = resolveNodeNameParts(node);
                 const primaryTag = parts.canEditBase ? parts.tag : "";
                 const record = node as unknown as Record<string, unknown>;
@@ -94,6 +100,15 @@ export function NodeManagementNodeList({
                   ? String(record[ORIGIN_NAME_KEY]).trim()
                   : "";
                 const isRenamed = originName && originName !== parts.baseName;
+                const finishOrderEdit = (commit: boolean) => {
+                  if (!Object.hasOwn(orderDrafts, node.name)) return;
+                  const draft = orderDrafts[node.name].trim();
+                  if (commit && /^\d+$/.test(draft)) setNodeOrder(node.name, Number(draft));
+                  setOrderDrafts((prev) => {
+                    const { [node.name]: _removed, ...rest } = prev;
+                    return rest;
+                  });
+                };
 
                 const commitRename = () => {
                   const base = editNodeValue.trim();
@@ -118,14 +133,15 @@ export function NodeManagementNodeList({
                 return (
                   <div
                     key={node.name}
-                    className="flex items-center gap-2 text-xs bg-ink/5 rounded px-2 py-1.5 group"
+                    {...drag.rowProps(node.name)}
+                    className="group flex flex-wrap items-center justify-end gap-1 rounded-md bg-ink/5 px-1 py-1.5 text-xs hover:bg-ink/10 focus-within:bg-indigo-500/10 data-[dragging=true]:opacity-50 data-[drop-target=true]:bg-indigo-500/15 data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-inset data-[drop-target=true]:ring-indigo-400 @md:gap-2 @md:px-2"
                   >
                     {editingNodeName === node.name ? (
                       <>
                         <ProtocolBadge type={node.type} />
                         {primaryTag && (
                           <span
-                            className="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-200 text-[10px] border border-indigo-500/20"
+                            className="max-w-20 truncate px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-200 text-[10px] border border-indigo-500/20"
                             title={`导入源 tag：${primaryTag}（不可在节点管理修改）`}
                           >
                             {primaryTag}
@@ -142,7 +158,7 @@ export function NodeManagementNodeList({
                               setEditingNodeName(null);
                             }
                           }}
-                          className="flex-1 h-6 text-xs bg-ink/10"
+                          className="min-w-0 flex-1 h-6 text-xs bg-ink/10"
                           autoFocus
                         />
                         <IconButton
@@ -167,34 +183,56 @@ export function NodeManagementNodeList({
                       </>
                     ) : (
                       <>
-                        <ProtocolBadge type={node.type} />
-                        <span className="flex-1 min-w-0 flex items-center gap-1">
-                          {primaryTag && (
-                            <span
-                              className="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-200 text-[10px] border border-indigo-500/20"
-                              title={`导入源 tag：${primaryTag}（不可在节点管理修改）`}
-                            >
-                              {primaryTag}
+                        <div className={cn(
+                          "flex min-w-0 basis-full items-center gap-1 @md:gap-2",
+                          isListenerPortVisible ? "@xl:flex-1" : "@sm:flex-1"
+                        )}>
+                          <IconButton
+                            {...drag.handleProps(node.name)}
+                            disabled={visibleNodes.length < 2}
+                            draggable={visibleNodes.length > 1}
+                            label={`调整节点顺序 ${node.name}`}
+                            title="拖动排序，也可用上下方向键"
+                            variant="ghost"
+                            onKeyDown={(event) => {
+                              if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+                              event.preventDefault();
+                              moveNode(node.name, event.key === "ArrowUp" ? "up" : "down");
+                            }}
+                            className="h-6 w-5 shrink-0 cursor-grab rounded text-fg-40 group-hover:text-fg-70 active:cursor-grabbing"
+                          >
+                            <GripVertical aria-hidden="true" />
+                          </IconButton>
+                          <ProtocolBadge type={node.type} />
+                          <span className="flex-1 min-w-0 flex items-center gap-1">
+                            {primaryTag && (
+                              <span
+                                className="max-w-[40%] truncate px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-200 text-[10px] border border-indigo-500/20"
+                                title={`导入源 tag：${primaryTag}（不可在节点管理修改）`}
+                              >
+                                {primaryTag}
+                              </span>
+                            )}
+                            <span className="text-fg truncate" title={node.name}>
+                              {parts.canEditBase ? parts.baseName : node.name}
                             </span>
-                          )}
-                          <span className="text-fg truncate" title={node.name}>
-                            {parts.canEditBase ? parts.baseName : node.name}
+                            {isRenamed && (
+                              <IconButton
+                                label={`恢复原名: ${originName}`}
+                                variant="ghost"
+                                onClick={() => restoreNodeName(node.name)}
+                                className="h-5 w-5 p-0.5 text-fg-30 transition-colors hover:text-amber-400"
+                              >
+                                <RotateCcw className="h-2.5 w-2.5" />
+                              </IconButton>
+                            )}
                           </span>
-                          {isRenamed && (
-                            <IconButton
-                              label={`恢复原名: ${originName}`}
-                              variant="ghost"
-                              onClick={() => restoreNodeName(node.name)}
-                              className="h-5 w-5 p-0.5 text-fg-30 transition-colors hover:text-amber-400"
-                            >
-                              <RotateCcw className="h-2.5 w-2.5" />
-                            </IconButton>
-                          )}
-                        </span>
+                        </div>
                         {isListenerPortVisible && (
                           <>
-                            <span className="text-[10px] text-fg-40 whitespace-nowrap">监听端口:</span>
+                            <span className="hidden text-[10px] text-fg-40 whitespace-nowrap @lg:inline">监听端口:</span>
                             <Input
+                              aria-label={`${node.name} 监听端口`}
                               value={
                                 Object.prototype.hasOwnProperty.call(listenerPortDrafts, node.name)
                                   ? listenerPortDrafts[node.name]
@@ -237,49 +275,33 @@ export function NodeManagementNodeList({
                             />
                           </>
                         )}
-                        <span className="text-[10px] text-fg-40 whitespace-nowrap">顺序:</span>
+                        <span className="hidden text-[10px] text-fg-40 whitespace-nowrap @md:inline">顺序:</span>
                         <div className="flex items-center gap-0.5">
                           <Input
+                            aria-label={`${node.name} 节点序号`}
                             value={
                               Object.prototype.hasOwnProperty.call(orderDrafts, node.name)
                                 ? orderDrafts[node.name]
                                 : String((nodeIndexByName.get(node.name) ?? 0) + 1)
                             }
-                            onChange={(e) => setOrderDrafts((prev) => ({ ...prev, [node.name]: e.target.value }))}
+                            onChange={(e) => {
+                              const value = e.target.value;
+                              setOrderDrafts((prev) => ({ ...prev, [node.name]: value }));
+                            }}
                             onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                const val = parseInt(orderDrafts[node.name] ?? "", 10);
-                                if (Number.isFinite(val)) setNodeOrder(node.name, val);
-                                setOrderDrafts((prev) => {
-                                  const { [node.name]: _removed, ...rest } = prev;
-                                  return rest;
-                                });
-                              }
-                              if (e.key === "Escape") {
-                                setOrderDrafts((prev) => {
-                                  const { [node.name]: _removed, ...rest } = prev;
-                                  return rest;
-                                });
-                              }
+                              if (e.key === "Enter" || e.key === "Escape") finishOrderEdit(e.key === "Enter");
                             }}
-                            onBlur={() => {
-                              const val = parseInt(orderDrafts[node.name] ?? "", 10);
-                              if (Number.isFinite(val)) setNodeOrder(node.name, val);
-                              setOrderDrafts((prev) => {
-                                const { [node.name]: _removed, ...rest } = prev;
-                                return rest;
-                              });
-                            }}
+                            onBlur={() => finishOrderEdit(true)}
                             inputMode="numeric"
-                            title="排序位置（1=最前）"
-                            className="h-6 w-10 text-[10px] bg-ink/10 border-ink/10 text-center px-1"
+                            title={`输入节点序号（1–${nodes.length}），回车确认`}
+                            className="h-7 w-12 rounded-md text-xs tabular-nums bg-ink/10 border-ink/10 text-center px-1"
                           />
                           <div className="flex flex-col">
                             <IconButton
                               label="上移节点"
                               variant="ghost"
                               onClick={() => moveNode(node.name, "up")}
-                              disabled={(nodeIndexByName.get(node.name) ?? 0) <= 0}
+                              disabled={index === 0}
                               className="h-3 w-4 flex items-center justify-center text-fg-30 hover:text-indigo-300 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                             >
                               <ChevronUp className="h-2.5 w-2.5" />
@@ -288,7 +310,7 @@ export function NodeManagementNodeList({
                               label="下移节点"
                               variant="ghost"
                               onClick={() => moveNode(node.name, "down")}
-                              disabled={(nodeIndexByName.get(node.name) ?? 0) >= nodes.length - 1}
+                              disabled={index === visibleNodes.length - 1}
                               className="h-3 w-4 flex items-center justify-center text-fg-30 hover:text-indigo-300 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                             >
                               <ChevronDown className="h-2.5 w-2.5" />

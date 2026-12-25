@@ -8,6 +8,9 @@ const mocks = vi.hoisted(() => ({
   tabs: [] as any[],
   links: [] as any[],
   quickMode: undefined as any,
+  advancedMode: undefined as any,
+  preview: undefined as any,
+  resetPreview: () => {},
   subscriptionDialog: undefined as any,
   yamlHighlight: undefined as any,
   interactions: {
@@ -40,6 +43,20 @@ const baseUser: User = {
     canUseSubscriptionLink: true,
   },
 };
+
+vi.mock("react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react")>();
+  return {
+    ...actual,
+    useEffect: (effect: () => void) => { mocks.resetPreview = effect; },
+    useState: (initial: any) => {
+      if (!initial?.tab) return actual.useState(initial);
+      return [mocks.preview ??= initial, (next: any) => {
+        mocks.preview = typeof next === "function" ? next(mocks.preview) : next;
+      }];
+    },
+  };
+});
 
 vi.mock("next/link", () => ({
   default: (props: any) => {
@@ -93,7 +110,14 @@ vi.mock("@subboost/ui/product/converter/quick-mode", () => ({
 }));
 
 vi.mock("@subboost/ui/product/converter/advanced-mode", () => ({
-  AdvancedMode: () => React.createElement("div", null, "advanced-mode"),
+  AdvancedMode: (props: any) => {
+    mocks.advancedMode = props;
+    return React.createElement("div", null, "advanced-mode");
+  },
+}));
+
+vi.mock("@subboost/ui/product/preview/rule-priority-preview", () => ({
+  RulePriorityPreview: () => React.createElement("div", null, "ordered-rules"),
 }));
 
 vi.mock("@subboost/ui/product/home/unsaved-prompt", () => ({
@@ -179,6 +203,7 @@ describe("HomeLayout", () => {
     mocks.tabs = [];
     mocks.links = [];
     mocks.quickMode = undefined;
+    mocks.preview = undefined;
     mocks.subscriptionDialog = undefined;
     mocks.yamlHighlight = undefined;
   });
@@ -296,6 +321,43 @@ describe("HomeLayout", () => {
         requireIntegerHours: true,
       },
     });
+  });
+
+  it("follows editor navigation and locates a rule without retaining a stale selection", () => {
+    const line = "  - MATCH,DIRECT";
+    const generatedYaml = ["proxy-groups:", "rules:", "  - DOMAIN,example.org,Proxy", line].join("\n");
+    const render = (editSubscriptionId: string | null = "sub-1") => {
+      mocks.tabs = [];
+      return renderToStaticMarkup(React.createElement(HomeLayout, {
+        ...baseProps, editSubscriptionId, generatedYaml, renderAnnouncement: () => null,
+      }));
+    };
+    render();
+    mocks.advancedMode.onSectionChange("proxy");
+    expect(render()).toContain("代理组显示顺序");
+    mocks.tabs[1].onValueChange("yaml");
+    expect(render()).not.toContain("拖动带 #");
+    expect(mocks.yamlHighlight.focusSection).toBe("proxy-groups");
+    mocks.tabs[1].onValueChange("visual");
+    mocks.advancedMode.onSectionChange("rules");
+    expect(render()).toContain("ordered-rules");
+    mocks.advancedMode.onLocateRule(9);
+    render();
+    expect(mocks.tabs[1].value).toBe("visual");
+    mocks.advancedMode.onLocateRule(1);
+    expect(render()).toContain("规则匹配顺序");
+    expect(mocks.tabs[1].value).toBe("yaml");
+    expect(mocks.yamlHighlight.focusRule).toEqual({ index: 1, line });
+
+    render("sub-2");
+    mocks.resetPreview();
+    render("sub-2");
+    expect(mocks.yamlHighlight.focusRule).toBeUndefined();
+    mocks.advancedMode.onSectionChange("input");
+    mocks.tabs[0].onValueChange("advanced");
+    render(null);
+    mocks.resetPreview();
+    expect(mocks.yamlHighlight.focusSection).toBeUndefined();
   });
 
   it("renders generated YAML errors instead of the preview highlighter", () => {

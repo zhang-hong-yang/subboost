@@ -148,7 +148,7 @@ import { ProxyGroupsCategories } from "./proxy-groups-categories";
 import { generateProxyGroups } from "@subboost/core/generator/proxy-groups";
 import { getEffectiveModuleRuleItems, isModuleRuleMovedFrom } from "@subboost/core/generator/module-rules";
 
-function renderCategories(overrides: Record<number, unknown> = {}) {
+function renderCategories(overrides: Record<number, unknown> = {}, matchingNames?: Set<string>) {
   stateMock.enabled = true;
   stateMock.callIndex = 0;
   stateMock.overrides = overrides;
@@ -161,7 +161,7 @@ function renderCategories(overrides: Record<number, unknown> = {}) {
   mocks.captures.customPanelRendered = false;
   mocks.captures.customRulesRendered = false;
   try {
-    const html = renderToStaticMarkup(React.createElement(ProxyGroupsCategories));
+    const html = renderToStaticMarkup(React.createElement(ProxyGroupsCategories, { matchingNames }));
     return { html, setters: stateMock.setters };
   } finally {
     stateMock.enabled = false;
@@ -181,7 +181,7 @@ function renderCategoryTree(overrides: Record<number, unknown> = {}) {
   mocks.captures.customPanelRendered = false;
   mocks.captures.customRulesRendered = false;
   try {
-    return { tree: ProxyGroupsCategories(), setters: stateMock.setters };
+    return { tree: ProxyGroupsCategories({}), setters: stateMock.setters };
   } finally {
     stateMock.enabled = false;
   }
@@ -250,6 +250,15 @@ describe("ProxyGroupsCategories", () => {
       mixedPort: 7890,
       listenerPorts: {},
     };
+  });
+
+  it("reveals search results without changing which categories are open", () => {
+    const open = new Set(["service", "custom"]);
+    renderCategories({ 0: open }, new Set(["Auto Override"]));
+    expect(mocks.captures.moduleCards.map(({ module, hidden }: any) => [module.id, hidden]))
+      .toEqual([["auto", false], ["cn", true]]);
+    expect(mocks.captures.customPanelRendered).toBe(true);
+    expect([...open]).toEqual(["service", "custom"]);
   });
 
   it("opens only the custom category by default when custom groups exist", () => {
@@ -421,7 +430,7 @@ describe("ProxyGroupsCategories", () => {
       "module:auto:moved-rule": { target: "Fallback" },
       bad: { target: "Fallback" },
     };
-    mocks.store.proxyGroupAdvanced = { auto: { groupType: "select", strategy: "round-robin" } };
+    mocks.store.proxyGroupAdvanced = { auto: { groupType: "select", strategy: "round-robin", testInterval: 120 } };
     vi.mocked(generateProxyGroups).mockReturnValueOnce([
       { name: "Auto Override", type: "select", proxies: ["US", "DIRECT"] },
     ] as never);
@@ -444,6 +453,7 @@ describe("ProxyGroupsCategories", () => {
     renderCategories({ 0: new Set(["core"]), 4: "auto" });
     const settingsDialog = mocks.captures.settingsDialogs[0];
     expect(settingsDialog.groupName).toBe("Auto Override");
+    expect(settingsDialog.healthOptions.testInterval).toBe(120);
     settingsDialog.onSave({ groupType: "load-balance", strategy: "round-robin", listener: null });
     expect(mocks.store.updateProxyGroupAdvanced).toHaveBeenCalledWith("auto", {
       groupType: "load-balance",
@@ -451,9 +461,11 @@ describe("ProxyGroupsCategories", () => {
     });
     expect(mocks.store.setGroupListener).toHaveBeenCalledWith({ kind: "module", id: "auto" }, null);
 
-    settingsDialog.onSave({ groupType: "fallback", listener: { port: 7891, enabled: true, allowLan: false } });
+    settingsDialog.onSave({ groupType: "fallback", testInterval: 60, testTimeout: 2000, listener: { port: 7891, enabled: true, allowLan: false } });
     expect(mocks.store.updateProxyGroupAdvanced).toHaveBeenCalledWith("auto", {
       groupType: "fallback",
+      testInterval: 60,
+      testTimeout: 2000,
       strategy: undefined,
     });
     expect(mocks.store.setGroupListener).toHaveBeenCalledWith(

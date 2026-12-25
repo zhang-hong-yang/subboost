@@ -119,9 +119,7 @@ export function ProxyGroupsRulesLibrary() {
   return (
     <div className="min-w-0 space-y-2">
       <div className="flex min-h-5 items-center gap-2">
-        <span className="text-xs font-medium text-fg-80">
-          方法一：搜索规则集
-        </span>
+        <h4 className="text-xs font-medium text-fg-80">从规则库添加</h4>
         <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-1.5 py-0 text-[9px] font-medium leading-4 text-amber-200">
           推荐
         </span>
@@ -139,7 +137,8 @@ export function ProxyGroupsRulesLibrary() {
           <Input
             value={ruleSearchKeyword}
             onChange={(e) => setRuleSearchKeyword(e.target.value)}
-            placeholder="搜索: Netflix、Google、Steam、Telegram..."
+            aria-label="搜索规则集"
+            placeholder="按服务名搜索规则集，如 Netflix、Steam"
             className="pl-7 text-xs h-7 bg-ink/5 border-ink/10"
           />
         </div>

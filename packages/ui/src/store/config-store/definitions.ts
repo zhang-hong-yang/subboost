@@ -6,10 +6,12 @@ import type {
   CustomRuleSet,
   GroupListenerBinding,
   GroupListenerTarget,
+  HealthCheckOptions,
   ProxyGroupAdvancedConfig,
   ProxyGroupRuleTarget,
   TemplateType,
 } from "@subboost/core/types/config";
+import { EMPTY_HEALTH_CHECK, normalizeHealthCheckOptions } from "@subboost/core/config/health-check";
 import { DEFAULT_BASE_CONFIG_YAML, DEFAULT_SUBBOOST_CONFIG } from "@subboost/core/config/defaults";
 import { getBuiltinTemplateId } from "@subboost/core/templates/builtin";
 import { TEMPLATES } from "@subboost/core/templates";
@@ -166,7 +168,7 @@ export async function fetchUrlContentInBrowser(
   }
 }
 
-export interface ConfigState {
+export interface ConfigState extends HealthCheckOptions {
   /** Changes when a new editor session replaces the current draft; never persisted. */
   draftRevision: number;
   // 节点相关
@@ -209,6 +211,7 @@ export interface ConfigState {
   // 用户可编辑规则窗口顺序
   // Key 格式：custom-rule:<id> / custom-rule-set:<id> / module:<moduleId>:<ruleId> / special:<id>
   ruleOrder: string[];
+  lockedRuleKeys: string[];
 
   // 当前配置是否已确认过“编辑预设规则”风险提示；只影响 UI，不参与生成。
   moduleRuleEditWarningAccepted: boolean;
@@ -272,6 +275,7 @@ export interface ConfigActions {
   addCustomRules: (rules: CustomRule[]) => void;
   updateCustomRule: (id: string, rule: Partial<Omit<CustomRule, "id">>) => void;
   removeCustomRule: (index: number) => void;
+  toggleRuleLock: (key: string) => void;
   setRuleOrder: (order: string[], allRulesMode?: boolean) => void;
 
   // 自定义分流组
@@ -318,6 +322,7 @@ export interface ConfigActions {
   // 其他设置
   setMixedPort: (port: number) => void;
   setAllowLan: (allow: boolean) => void;
+  setHealthCheckOptions: (options: HealthCheckOptions & { testUrl: string; testInterval: number }) => void;
   setTestUrl: (url: string) => void;
   setTestInterval: (interval: number) => void;
   setSharedHealthChecks: (enabled: boolean) => void;
@@ -355,6 +360,16 @@ export interface ConfigActions {
   reset: () => void;
 }
 
+// Zustand 合并更新，载入没有可选字段的旧配置时也要清除上次的覆盖值。
+export function resolveHealthCheckState(value: unknown, fallback: Pick<ConfigState, "testUrl" | "testInterval">) {
+  return {
+    ...EMPTY_HEALTH_CHECK,
+    testUrl: fallback.testUrl,
+    testInterval: fallback.testInterval,
+    ...normalizeHealthCheckOptions(value),
+  };
+}
+
 export const initialState: ConfigState = {
   draftRevision: 0,
   nodes: [],
@@ -384,11 +399,13 @@ export const initialState: ConfigState = {
   proxyGroupNameOverrides: {},
   proxyGroupOrder: [],
   ruleOrder: [],
+  lockedRuleKeys: [],
   moduleRuleEditWarningAccepted: false,
   appliedTemplateId: getBuiltinTemplateId("minimal"),
   dnsYaml: DEFAULT_BASE_CONFIG_YAML,
   mixedPort: DEFAULT_SUBBOOST_CONFIG.mixedPort,
   allowLan: DEFAULT_SUBBOOST_CONFIG.allowLan,
+  ...EMPTY_HEALTH_CHECK,
   testUrl: DEFAULT_SUBBOOST_CONFIG.testUrl,
   testInterval: DEFAULT_SUBBOOST_CONFIG.testInterval,
   sharedHealthChecks: DEFAULT_SUBBOOST_CONFIG.sharedHealthChecks,

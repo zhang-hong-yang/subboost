@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { YamlHighlight } from "./diff-highlight";
 
 const reactMocks = vi.hoisted(() => ({
+  code: null as unknown,
   useMemo: vi.fn((factory: () => unknown) => factory()),
   useEffect: vi.fn((effect: () => void | (() => void)) => effect()),
   useState: vi.fn((initial: unknown) => [initial, vi.fn()]),
@@ -12,6 +13,7 @@ vi.mock("react", async (importOriginal) => ({
   useMemo: reactMocks.useMemo,
   useEffect: reactMocks.useEffect,
   useState: reactMocks.useState,
+  useRef: () => ({ current: reactMocks.code }),
 }));
 
 function visit(value: unknown, visitor: (value: unknown) => void) {
@@ -108,5 +110,74 @@ describe("YamlHighlight", () => {
     const text = collectText(rendered);
     expect(text).toContain("恢复纯文本");
     expect(collectHtml(rendered).join("\n")).toContain("text-cyan-400");
+  });
+
+  it("focuses the active top-level section without adding text in large YAML files", () => {
+    const content = ["proxy-groups:", "  - name: Group", "#".repeat(4001), "rules:", "  - MATCH,Group"].join("\n");
+    for (const focusSection of ["proxy-groups", "rules"] as const) {
+      const rendered = YamlHighlight({ content, focusSection });
+      expect(collectText(rendered).endsWith(content)).toBe(true);
+      const marks: string[] = [];
+      visit(rendered, (node) => {
+        if ((node as { type?: string }).type === "mark") marks.push(collectText(node));
+      });
+      expect(marks).toEqual([focusSection + ":"]);
+    }
+  });
+
+  it("locates the selected occurrence under rules and follows a moved rule", () => {
+    const line = '  - "DOMAIN,example.org,group #1"';
+    const focusRule = { index: 1, line };
+    for (const [rules, expected] of [
+      [[line, line], 5],
+      [[line, "  - MATCH,DIRECT"], 4],
+      [["  - MATCH,DIRECT"], undefined],
+    ] as const) {
+      const content = ["proxies:", line, "rules:", ...rules].join("\n");
+      const current: string[] = [];
+      visit(YamlHighlight({ content, focusRule, focusSection: "rules" }), (node) => {
+        const props = (node as { props?: Record<string, unknown> }).props;
+        if (props?.["aria-current"] === "true") current.push(collectText(node));
+      });
+      expect(current).toEqual(expected ? [String(expected)] : []);
+    }
+  });
+
+  it("scrolls the YAML pane but only scrolls the page for off-screen rule requests", () => {
+    const line = "  - MATCH,DIRECT";
+    const content = "rules:\n" + line;
+    const panel = { scrollLeft: 24, scrollTop: 0, clientHeight: 200, getBoundingClientRect: () => ({ top: 20 }) };
+    const target = { getBoundingClientRect: () => ({ top: 380, bottom: 400 }), scrollIntoView: vi.fn() };
+    reactMocks.code = { parentElement: panel, querySelector: () => target };
+    vi.stubGlobal("window", { innerHeight: 360 });
+    try {
+      YamlHighlight({ content, focusSection: "rules" });
+      expect(panel.scrollLeft).toBe(0);
+      expect(target.scrollIntoView).not.toHaveBeenCalled();
+      const focusRule = { index: 0, line };
+      panel.scrollTop = 0;
+      YamlHighlight({ content, focusRule });
+      expect(panel.scrollTop).toBe(260);
+      expect(target.scrollIntoView).toHaveBeenCalledWith({ block: "center", inline: "nearest" });
+      window.innerHeight = 600;
+      YamlHighlight({ content, focusRule });
+      expect(target.scrollIntoView).toHaveBeenCalledTimes(1);
+    } finally {
+      reactMocks.code = null;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps a large plain-text preview intact when marking a rule", () => {
+    const line = "  - DOMAIN,example.org,DIRECT";
+    const content = ["#".repeat(4001), "rules:", line, "  - MATCH,DIRECT"].join("\n");
+    const rendered = YamlHighlight({ content, focusRule: { index: 0, line } });
+    expect(collectText(rendered)).toContain(content);
+    expect(collectHtml(rendered)).toEqual([]);
+    const marks: string[] = [];
+    visit(rendered, (node) => {
+      if ((node as { type?: string }).type === "mark") marks.push(collectText(node));
+    });
+    expect(marks).toEqual([line]);
   });
 });

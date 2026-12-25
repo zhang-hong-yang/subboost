@@ -18,26 +18,26 @@ import {
   DEFAULT_LOAD_BALANCE_STRATEGY,
   type GroupListenerBinding,
   type GroupListenerTarget,
+  type HealthCheckOptions,
   type LoadBalanceStrategy,
   type ProxyGroupGroupType,
 } from "@subboost/core/types/config";
 import { ProxyGroupTypeMenu } from "./proxy-group-type-menu";
-import { normalizeGroupTestUrl } from "@subboost/core/proxy-group-advanced";
+import { createHealthDraft, HealthCheckFields, parseHealthDraft } from "./health-check-fields";
 import { useUnappliedInputGuard } from "@subboost/ui/store/ui-store";
 import {
   validateGroupListenerPort,
   type GroupListenerConflictState,
 } from "./group-listener-settings";
 
-export interface GroupAdvancedSettingsValue {
-  testUrl?: string;
+export interface GroupAdvancedSettingsValue extends HealthCheckOptions {
   groupType: ProxyGroupGroupType;
   strategy?: LoadBalanceStrategy;
   listener: { port: number; enabled: boolean; allowLan: boolean } | null;
 }
 
 interface GroupAdvancedSettingsDialogProps {
-  testUrl?: string;
+  healthOptions?: HealthCheckOptions;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   groupName: string;
@@ -50,7 +50,7 @@ interface GroupAdvancedSettingsDialogProps {
 }
 
 /**
- * 策略组统一高级设置弹窗：组类型、负载均衡策略（仅 load-balance）、监听端口。
+ * 策略组统一高级设置弹窗：组类型、健康检查、负载均衡策略（仅 load-balance）、监听端口。
  * 保存/取消语义：所有修改保存前只存在于本地 state，取消不落任何变更。
  */
 export function GroupAdvancedSettingsDialog({
@@ -59,7 +59,7 @@ export function GroupAdvancedSettingsDialog({
   groupName,
   groupType,
   strategy,
-  testUrl,
+  healthOptions,
   listenerTarget,
   listenerBinding,
   conflictState,
@@ -74,7 +74,7 @@ export function GroupAdvancedSettingsDialog({
   const [listenerOn, setListenerOn] = React.useState(false);
   const [portInput, setPortInput] = React.useState("");
   const [allowLan, setAllowLan] = React.useState(false);
-  const [draftTestUrl, setDraftTestUrl] = React.useState(testUrl ?? "");
+  const [healthDraft, setHealthDraft] = React.useState(() => createHealthDraft(healthOptions ?? {}));
   const sharedHealthChecks = useConfigStore((state) => state.sharedHealthChecks);
   const [draftSharedHealthChecks, setDraftSharedHealthChecks] = React.useState(sharedHealthChecks);
 
@@ -82,13 +82,13 @@ export function GroupAdvancedSettingsDialog({
   React.useEffect(() => {
     if (!open) return;
     setDraftType(groupType);
-    setDraftTestUrl(testUrl ?? "");
+    setHealthDraft(createHealthDraft(healthOptions ?? {}));
     setDraftSharedHealthChecks(sharedHealthChecks);
     setDraftStrategy(strategy ?? DEFAULT_LOAD_BALANCE_STRATEGY);
     setListenerOn(Boolean(listenerBinding && listenerBinding.enabled !== false));
     setPortInput(listenerBinding ? String(listenerBinding.port) : "");
     setAllowLan(listenerBinding?.allowLan === true);
-  }, [open, groupType, strategy, testUrl, listenerBinding, sharedHealthChecks]);
+  }, [open, groupType, strategy, healthOptions, listenerBinding, sharedHealthChecks]);
 
   // 开关关闭=暂停（保留配置不生成），端口只需格式合法、无需无冲突（与生成器一致）
   const portCheck = React.useMemo(
@@ -98,15 +98,15 @@ export function GroupAdvancedSettingsDialog({
   // 仅当监听开启，或关闭但保留了端口值时才需要端口合法（允许清空端口来彻底移除配置）
   const portRequired = listenerOn || portInput.trim() !== "";
   const portError = portRequired ? portCheck.error : null;
-  const testUrlError = draftType === "url-test" && draftTestUrl.trim() && !normalizeGroupTestUrl(draftTestUrl)
-    ? "请输入有效的 HTTP/HTTPS 地址" : undefined;
-  const canSave = !portError && !testUrlError;
+  const usesHealthChecks = draftType === "url-test" || draftType === "fallback" || draftType === "load-balance";
+  const health = parseHealthDraft(healthDraft, draftType);
+  const canSave = !portError && (!usesHealthChecks || health.valid);
 
   const handleSave = () => {
     if (!canSave) return;
     onSave({
       groupType: draftType,
-      testUrl: draftTestUrl.trim() || undefined,
+      ...(health.valid ? health.value : {}),
       ...(draftType === "load-balance" ? { strategy: draftStrategy } : {}),
       listener: portRequired && portCheck.port !== null
         ? { port: portCheck.port, enabled: listenerOn, allowLan }
@@ -118,12 +118,12 @@ export function GroupAdvancedSettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex flex-col overflow-hidden w-[calc(100vw-2rem)] sm:max-w-md">
+      <DialogContent className="flex flex-col overflow-hidden w-[calc(100vw-2rem)] sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="break-words pr-6 text-fg">{groupName} · 高级设置</DialogTitle>
         </DialogHeader>
 
-        <DialogBody className="space-y-5">
+        <DialogBody className="space-y-5 overscroll-contain">
           <FormField label="代理组类型">
             <ProxyGroupTypeMenu
               value={draftType}
@@ -136,14 +136,24 @@ export function GroupAdvancedSettingsDialog({
             />
           </FormField>
 
-          {draftType === "url-test" && (
+          {usesHealthChecks && (
             <div className="space-y-3 rounded-xl border border-ink/10 bg-ink/[0.025] p-3">
-              <FormField label="测速地址" description="仅用于当前代理组；留空沿用默认测速地址。" error={testUrlError}>
-                <Input value={draftTestUrl} onChange={(event) => setDraftTestUrl(event.target.value)}
-                  placeholder="https://www.gstatic.com/generate_204" className="h-8 text-xs" />
-              </FormField>
-              <SwitchField label="共享健康检查" checked={draftSharedHealthChecks}
-                onCheckedChange={setDraftSharedHealthChecks} appearance="plain" density="compact" />
+              <HealthCheckFields
+                draft={healthDraft}
+                onChange={setHealthDraft}
+                groupType={draftType}
+                isDialer={listenerTarget.kind === "dialer"}
+              />
+              {draftType === "url-test" && (
+                <SwitchField
+                  label="共享健康检查"
+                  description="对整个订阅生效。设为「始终定时检测」且成员、顺序和检测参数相同的自动测速组可共用检测结果。"
+                  checked={draftSharedHealthChecks}
+                  onCheckedChange={setDraftSharedHealthChecks}
+                  appearance="plain"
+                  density="compact"
+                />
+              )}
             </div>
           )}
 

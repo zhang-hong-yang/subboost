@@ -73,7 +73,7 @@ describe("local source-import route edge behavior", () => {
       url: "",
       userinfoUrl: undefined,
       userinfoUserAgent: undefined,
-    });
+    }, expect.any(AbortSignal));
   });
 
   it("maps a format failure without an HTTP status to a bad request", async () => {

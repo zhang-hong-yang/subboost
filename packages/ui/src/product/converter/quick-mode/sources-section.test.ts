@@ -290,6 +290,9 @@ describe("quick mode SourcesSection", () => {
     expect(mocks.captures.editor).toEqual(expect.objectContaining({ source: urlSource }));
     expect(mocks.captures.addSourceMenus[0]).toEqual(expect.objectContaining({ open: true }));
     expect(mocks.captures.sourceTypeChoices).toHaveLength(2);
+    expect(mocks.captures.textareas[0].className).toContain("resize-y");
+    mocks.captures.iconButtons.find((props: any) => props.label === "展开编辑").onClick();
+    expect(stateMock.setters[1]).toHaveBeenCalledWith(textSource.id);
   });
 
   it("shows a form source without a node count or text input and lets it change kind only while empty", () => {

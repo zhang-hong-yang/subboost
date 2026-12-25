@@ -133,9 +133,10 @@ describe("InputSourceEditorDialog", () => {
     mocks.inputs[0].onChange({ target: { value: "B" } });
     mocks.inputs[1].onChange({ target: { value: "{name}" } });
     expect(mocks.inputs[2]).toEqual(expect.objectContaining({ value: "A-Node", readOnly: true }));
-    mocks.inputs[3].onChange({ target: { value: "https://next.example/sub" } });
-    mocks.inputs[4].onChange({ target: { value: "https://next.example/userinfo" } });
-    mocks.inputs[5].onChange({ target: { value: "Meta" } });
+    expect(mocks.textareas[0]).toMatchObject({ value: urlSource.content, inputMode: "url", spellCheck: false });
+    mocks.textareas[0].onChange({ target: { value: "https://next.example/sub\r\n" } });
+    mocks.inputs[3].onChange({ target: { value: "https://next.example/userinfo" } });
+    mocks.inputs[4].onChange({ target: { value: "Meta" } });
     mocks.switches[0].onCheckedChange(true);
 
     expect(handlers.onUpdateMeta).toHaveBeenCalledWith("source-url", { tag: "B" });

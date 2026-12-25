@@ -128,7 +128,7 @@ function renderCategories(initialState: unknown[] = [new Set(["core", "service",
   mocks.moduleCards = [];
   mocks.dropdownItems = [];
   reactState.reset(initialState);
-  const tree = ProxyGroupsCategories();
+  const tree = ProxyGroupsCategories({});
   mocks.moduleCards = collectElements(tree, (element) => Boolean(element.props.module && element.props.onToggleEnabled)).map(
     (element) => element.props,
   );
@@ -194,7 +194,7 @@ describe("public ProxyGroupsCategories branch coverage", () => {
     adCard.onToggleRulesExpanded();
     expect(reactState.slots[3]).toEqual(new Set(["ad"]));
     reactState.rewind();
-    const tree = ProxyGroupsCategories();
+    const tree = ProxyGroupsCategories({});
     mocks.moduleCards = collectElements(tree, (element) => Boolean(element.props.module && element.props.onToggleEnabled)).map(
       (element) => element.props,
     );

@@ -10,6 +10,7 @@ vi.mock("lucide-react", () => ({
   Check: () => React.createElement("span", null, "Check"),
   ChevronDown: () => React.createElement("span", null, "ChevronDown"),
   ChevronUp: () => React.createElement("span", null, "ChevronUp"),
+  GripVertical: () => React.createElement("span", null, "GripVertical"),
   Pencil: () => React.createElement("span", null, "Pencil"),
   RotateCcw: () => React.createElement("span", null, "RotateCcw"),
   Trash2: () => React.createElement("span", null, "Trash2"),
@@ -81,6 +82,7 @@ function callSetter<T>(initial: T) {
 
 function makeProps(overrides: Partial<React.ComponentProps<typeof NodeManagementNodeList>> = {}) {
   return {
+    drag: { draggingId: null, overId: null, handleProps: vi.fn(), rowProps: vi.fn() },
     nodes: [plainNode],
     deletedMarkedNodes: [],
     visibleNodes: [plainNode],
@@ -129,6 +131,20 @@ describe("public NodeManagementNodeList extra branches", () => {
     saveButton.props.onClick();
     expect(saveProps.renameNode).toHaveBeenCalledWith(plainNode.name, "Renamed");
     expect(saveProps.setEditingNodeName).toHaveBeenCalledWith(null);
+  });
+
+  it("cancels a pending rename or position change with Escape", () => {
+    const rename = makeProps({ editingNodeName: plainNode.name, editNodeValue: "Draft" });
+    const input = collectInputs(NodeManagementNodeList(rename)).find((element) => element.props.autoFocus);
+    input!.props.onKeyDown({ key: "Escape" });
+    expect(rename.renameNode).not.toHaveBeenCalled();
+    expect(rename.setEditingNodeName).toHaveBeenCalledWith(null);
+
+    const props = makeProps({ orderDrafts: { [plainNode.name]: "2" } });
+    const order = collectInputs(NodeManagementNodeList(props))[1];
+    order.props.onKeyDown({ key: "Escape" });
+    expect(props.setOrderDrafts).toHaveBeenCalled();
+    expect(props.setNodeOrder).not.toHaveBeenCalled();
   });
 
   it("covers listener and order cleanup when no draft or error exists", () => {

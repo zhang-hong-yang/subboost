@@ -183,7 +183,7 @@ const groupB = {
   type: "select",
 };
 
-function renderSection(overrides: Record<number, unknown> = {}, props = { isExpanded: true, onToggle: vi.fn() }) {
+function renderSection(overrides: Record<number, unknown> = {}) {
   stateMock.enabled = true;
   stateMock.callIndex = 0;
   stateMock.overrides = overrides;
@@ -198,7 +198,7 @@ function renderSection(overrides: Record<number, unknown> = {}, props = { isExpa
   mocks.captures.intrinsics = [];
   mocks.captures.settingsDialogs = [];
   try {
-    const html = renderToStaticMarkup(React.createElement(DialerProxyGroupsSection, props));
+    const html = renderToStaticMarkup(React.createElement(DialerProxyGroupsSection));
     return { html, setters: stateMock.setters };
   } finally {
     stateMock.enabled = false;
@@ -247,15 +247,11 @@ describe("DialerProxyGroupsSection", () => {
     };
   });
 
-  it("renders collapsed, empty, and expanded group summaries", () => {
-    renderSection({}, { isExpanded: false, onToggle: vi.fn() });
-    expect(mocks.captures.header).toEqual(expect.objectContaining({ title: "中转代理组", isExpanded: false }));
-    expect(mocks.captures.buttons).toEqual([]);
-
+  it("renders empty and expanded group summaries", () => {
     mocks.store.nodes = [];
     mocks.store.dialerProxyGroups = [];
     renderSection();
-    expect(mocks.captures.header).toEqual(expect.objectContaining({ title: "中转代理组", isExpanded: true }));
+    expect(mocks.captures.header).toEqual(expect.objectContaining({ title: "中转代理组" }));
     expect(mocks.captures.buttons.find((props: any) => String(props.className).includes("border-dashed"))).toBeTruthy();
 
     mocks.store.nodes = nodes;
@@ -429,11 +425,15 @@ describe("DialerProxyGroupsSection", () => {
     expect(stopSettingsClick).toHaveBeenCalled();
     expect(stateMock.setters[7]).toHaveBeenCalledWith("g-a");
 
+    mocks.store.dialerProxyGroups = [{ ...groupA, testTimeout: 1200 }, groupB];
     renderSection({ 0: new Set(["g-a"]), 7: "g-a" });
     const settingsDialog = mocks.captures.settingsDialogs[0];
     expect(settingsDialog.groupName).toBe("Group A");
-    settingsDialog.onSave({ groupType: "url-test", listener: null });
-    expect(mocks.store.updateDialerProxyGroup).toHaveBeenCalledWith("g-a", { type: "url-test", strategy: undefined });
+    expect(settingsDialog.healthOptions.testTimeout).toBe(1200);
+    settingsDialog.onSave({ groupType: "url-test", listener: null, testTimeout: 900, testTolerance: 20 });
+    expect(mocks.store.updateDialerProxyGroup).toHaveBeenCalledWith("g-a", {
+      type: "url-test", strategy: undefined, testTimeout: 900, testTolerance: 20,
+    });
     expect(mocks.store.setGroupListener).toHaveBeenCalledWith({ kind: "dialer", id: "g-a" }, null);
 
     settingsDialog.onSave({ groupType: "load-balance", strategy: "round-robin", listener: null });

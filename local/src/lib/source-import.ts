@@ -1,4 +1,5 @@
 import { lookup } from "node:dns/promises";
+import { once } from "node:events";
 import { isIP } from "node:net";
 import {
   createSubscriptionImportErrorInfo,
@@ -191,16 +192,21 @@ async function requestUnpinnedText(params: {
 async function fetchTextDirect(
   request: SourceImportTransportRequest,
   allowUnsafeSubscriptionSources: boolean,
-  rawBytes?: boolean
+  rawBytes?: boolean,
+  importSignal?: AbortSignal
 ): Promise<SourceImportTransportResult & { contentBytes?: Uint8Array }> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), request.timeoutMs);
+  const timeout = AbortSignal.timeout(request.timeoutMs);
+  const signal = importSignal ? AbortSignal.any([importSignal, timeout]) : timeout;
 
   try {
+    signal.throwIfAborted();
+    // DNS lookup does not accept an AbortSignal. Never connect after the deadline.
+    const aborted = once(signal, "abort").then(() => null);
     let currentUrl = request.url;
     let response: DirectHttpResponse | null = null;
     for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount += 1) {
-      const validation = await validatePublicFetchTarget(currentUrl, allowUnsafeSubscriptionSources);
+      const validation = await Promise.race([validatePublicFetchTarget(currentUrl, allowUnsafeSubscriptionSources), aborted]);
+      if (!validation || signal.aborted) return toFailure("订阅源 DNS 查询超时，请检查网络后重试");
       if (!validation.ok) return validation.failure;
 
       const method = request.purpose === "userinfo" ? "HEAD" : "GET";
@@ -211,7 +217,7 @@ async function fetchTextDirect(
             method,
             userAgent: request.userAgent,
             maxBytes: request.maxBytes,
-            signal: controller.signal,
+            signal,
             rawBytes,
           })
         : await requestUnpinnedText({
@@ -219,7 +225,7 @@ async function fetchTextDirect(
             method,
             userAgent: request.userAgent,
             maxBytes: request.maxBytes,
-            signal: controller.signal,
+            signal,
             rawBytes,
           });
 
@@ -244,11 +250,10 @@ async function fetchTextDirect(
       responseStatus: response.status,
     };
   } catch (error) {
+    if (signal.aborted) return toFailure("订阅源请求超时，请检查网络后重试");
     if (error instanceof ResponseTooLargeError) return toFailure("订阅响应过大", 413);
     const message = error instanceof Error ? error.message : String(error);
     return toFailure(message);
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -259,12 +264,12 @@ export async function fetchRuleContentDirect(url: string): Promise<Uint8Array | 
   return result.ok ? result.contentBytes ?? null : null;
 }
 
-export async function importSourceUrlDirect(request: SourceImportRequest): Promise<SourceImportResult> {
+export async function importSourceUrlDirect(request: SourceImportRequest, signal?: AbortSignal): Promise<SourceImportResult> {
   const allowUnsafeSubscriptionSources = await getAllowUnsafeSubscriptionSources();
   return importSubscriptionFromUrl(request, {
     timeoutMs: DEFAULT_TIMEOUT_MS,
     maxBytes: DEFAULT_MAX_BYTES,
-    fetchText: (transportRequest) => fetchTextDirect(transportRequest, allowUnsafeSubscriptionSources),
+    fetchText: (transportRequest) => fetchTextDirect(transportRequest, allowUnsafeSubscriptionSources, false, signal),
   });
 }
 

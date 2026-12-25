@@ -120,10 +120,7 @@ function renderSection(overrides: Record<number, unknown> = {}) {
   stateMock.overrides = overrides;
   stateMock.setters = [];
   mocks.captures = { buttons: [], dialogs: [], switches: [] };
-  renderToStaticMarkup(React.createElement(DialerProxyGroupsSection, {
-    isExpanded: true,
-    onToggle: vi.fn(),
-  }));
+  renderToStaticMarkup(React.createElement(DialerProxyGroupsSection));
   return { setters: stateMock.setters };
 }
 

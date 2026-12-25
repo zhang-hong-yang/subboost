@@ -58,8 +58,16 @@ function analyzeYamlRenderStats(content: string): YamlRenderStats {
   return { lineCount, charCount, longestLine, shouldUsePlain };
 }
 
-export function YamlHighlight({ content, className }: { content: string; className?: string }) {
+export type YamlRuleFocus = { index: number; line: string };
+
+export function YamlHighlight({ content, className, focusRule, focusSection }: {
+  content: string;
+  className?: string;
+  focusRule?: YamlRuleFocus;
+  focusSection?: "proxy-groups" | "rules";
+}) {
   const [forceHighlight, setForceHighlight] = React.useState(false);
+  const codeRef = React.useRef<HTMLPreElement>(null);
 
   const renderStats = React.useMemo(() => analyzeYamlRenderStats(content), [content]);
 
@@ -70,13 +78,51 @@ export function YamlHighlight({ content, className }: { content: string; classNa
   const renderMode: YamlRenderMode =
     renderStats.shouldUsePlain && !forceHighlight ? "plain" : "highlight";
 
+  const needsLines = renderMode === "highlight" || Boolean(focusRule || focusSection);
+  const lines = React.useMemo(() => needsLines ? content.split("\n") : [], [content, needsLines]);
+  const focusedLine = React.useMemo(() => {
+    if (!focusRule) return focusSection ? lines.lastIndexOf(`${focusSection}:`) : -1;
+    const start = lines.lastIndexOf("rules:") + 1;
+    if (!start) return -1;
+    const index = start + focusRule.index;
+    return lines[index] === focusRule.line ? index : lines.indexOf(focusRule.line, start);
+  }, [lines, focusRule, focusSection]);
+
+  React.useEffect(() => {
+    const panel = codeRef.current?.parentElement;
+    const target = codeRef.current?.querySelector('[aria-current="true"]');
+    if (!panel || !target) return;
+    panel.scrollLeft = 0;
+    panel.scrollTop += target.getBoundingClientRect().top - panel.getBoundingClientRect().top - (focusRule ? panel.clientHeight / 2 : 8);
+  }, [focusRule, focusSection, focusedLine, renderMode]);
+
+  // 窄屏下只在主动定位时跳到预览，继续调序时保留编辑区的位置。
+  React.useEffect(() => {
+    if (!focusRule) return;
+    const target = codeRef.current?.querySelector('[aria-current="true"]');
+    if (!target) return;
+    const { top, bottom } = target.getBoundingClientRect();
+    if (top < 0 || bottom > window.innerHeight) target.scrollIntoView({ block: "center", inline: "nearest" });
+  }, [focusRule]);
+
   const highlightedLines = React.useMemo(() => {
     if (renderMode !== "highlight") return [];
-    return content.split("\n").map((line, idx) => ({
+    return lines.map((line, idx) => ({
       number: idx + 1,
       html: highlightYamlLine(line),
     }));
-  }, [content, renderMode]);
+  }, [lines, renderMode]);
+
+  const plainText = React.useMemo(() => {
+    if (renderMode !== "plain" || focusedLine < 0) return content;
+    return (
+      <>
+        {focusedLine > 0 && lines.slice(0, focusedLine).join("\n") + "\n"}
+        <mark aria-current="true" className="bg-indigo-500/30 text-inherit">{lines[focusedLine]}</mark>
+        {focusedLine + 1 < lines.length && "\n" + lines.slice(focusedLine + 1).join("\n")}
+      </>
+    );
+  }, [content, lines, focusedLine, renderMode]);
 
   return (
     <div className={cn("overflow-auto", className)}>
@@ -114,11 +160,15 @@ export function YamlHighlight({ content, className }: { content: string; classNa
       )}
 
       {renderMode === "plain" ? (
-        <pre className="px-3 py-2 text-xs font-mono whitespace-pre text-slate-200">{content}</pre>
+        <pre ref={codeRef} className="px-3 py-2 text-xs font-mono whitespace-pre text-slate-200">{plainText}</pre>
       ) : (
-        <pre className="text-xs font-mono">
+        <pre ref={codeRef} className="w-max min-w-full text-xs font-mono">
           {highlightedLines.map(({ number, html }) => (
-            <div key={number} className="flex hover:bg-ink/5">
+            <div
+              key={number}
+              aria-current={number === focusedLine + 1 ? "true" : undefined}
+              className="flex hover:bg-ink/5 aria-current:bg-indigo-500/30 aria-current:shadow-[inset_3px_0_var(--color-indigo-400)]"
+            >
               <span className="w-10 px-2 py-0.5 text-right text-fg-50 select-none border-r border-ink/10 flex-shrink-0">
                 {number}
               </span>

@@ -17,6 +17,10 @@ describe("pinned local HTTP transport", () => {
         "Content-Type": "text/plain",
         "Content-Encoding": "gzip",
       });
+      if (request.url === "/stalled") {
+        response.write(gzipSync(body).subarray(0, 3));
+        return;
+      }
       response.end(gzipSync(body));
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -42,6 +46,17 @@ describe("pinned local HTTP transport", () => {
     expect(response).toMatchObject({ status: 200, content: "ss://node" });
     expect(observedHost).toBe(`example.test:${port}`);
   });
+
+  it("rejects when a deadline interrupts a partial gzip body", async () => {
+    await expect(requestPinnedText({
+      url: `http://example.test:${port}/stalled`,
+      addresses: ["127.0.0.1"],
+      method: "GET",
+      userAgent: "SubBoost Test",
+      maxBytes: 1024,
+      signal: AbortSignal.timeout(100),
+    })).rejects.toThrow();
+  }, 1500);
 
   it("enforces the limit after response decompression", async () => {
     await expect(requestPinnedText({

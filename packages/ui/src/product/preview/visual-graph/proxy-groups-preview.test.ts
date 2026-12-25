@@ -51,7 +51,7 @@ const groups: VisualDisplayGroup[] = [
     emoji: "🧩",
     groupType: "reject-first",
     category: "custom",
-    rules: [{ id: "r2", name: "Rule Two", behavior: "ipcidr" }],
+    rules: [{ id: "r2", name: "Rule Two", behavior: "ipcidr", order: 17, noResolve: true, text: "RULE-SET,r2,REJECT,no-resolve" }],
   },
   {
     id: "custom:direct",
@@ -139,6 +139,8 @@ afterEach(() => {
 describe("ProxyGroupsPreview", () => {
   it("renders group labels, defaults, rules, drag markers, and horizontal dialer layout", () => {
     const html = renderPreview();
+    expect(html).toContain("#17");
+    expect(html).toContain("RULE-SET,r2,REJECT,no-resolve");
 
     expect(html).toContain("节点选择");
     expect(html).toContain("默认：直连");
@@ -196,6 +198,19 @@ describe("ProxyGroupsPreview", () => {
     expect(html).toContain("border-orange-500/50");
     expect(html).toContain("border-cyan-500/50");
     expect(html).toContain("border-yellow-500/50");
+  });
+
+  it("moves a group with the keyboard and stops at either end", () => {
+    const props = makeProps({ displayGroups: groups.slice(0, 2) });
+    const [first, last] = collectElements(renderTree(props), (el) => el.props["aria-label"] === "调整代理组顺序");
+    const preventDefault = vi.fn();
+    first.props.onKeyDown({ key: "Enter", preventDefault });
+    expect(preventDefault).not.toHaveBeenCalled();
+    first.props.onKeyDown({ key: "ArrowUp", preventDefault });
+    last.props.onKeyDown({ key: "ArrowDown", preventDefault });
+    expect(props.onSetProxyGroupOrder).not.toHaveBeenCalled();
+    last.props.onKeyDown({ key: "ArrowUp", preventDefault });
+    expect(props.onSetProxyGroupOrder).toHaveBeenCalledWith(["module:auto", "module:select"]);
   });
 
   it("handles expand, drag-over, drop, drag-leave, and drag handle events", () => {

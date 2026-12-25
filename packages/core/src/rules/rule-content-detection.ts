@@ -55,6 +55,11 @@ function validClassical(value: string): boolean {
 }
 
 export function detectRuleContent(content: string): { format: "yaml" | "text"; behavior: RuleSetBehavior } {
+  const { format, behavior } = parseRuleContent(content);
+  return { format, behavior };
+}
+
+export function parseRuleContent(content: string) {
   if (new TextEncoder().encode(content).length > RULE_CONTENT_MAX_BYTES) throw new Error("规则文件超过 10 MiB 限制");
   const text = content.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffd]/.test(text)) throw new Error(INVALID_CONTENT);
@@ -86,5 +91,5 @@ export function detectRuleContent(content: string): { format: "yaml" | "text"; b
   if (!entries.length || entries.length > MAX_ENTRIES || entries.some((entry) => !entry || entry.length > MAX_LINE_LENGTH)) throw new Error(INVALID_CONTENT);
   const behavior = detectBehavior(entries);
   if (!behavior) throw new Error(INVALID_CONTENT);
-  return { format, behavior };
+  return { format, behavior, entries };
 }

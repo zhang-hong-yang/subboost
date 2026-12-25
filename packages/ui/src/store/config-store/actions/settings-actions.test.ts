@@ -15,6 +15,22 @@ function createStore(initial: Record<string, unknown> = {}) {
 }
 
 describe("config store settings actions", () => {
+  it("applies a health-check change once and clears omitted overrides on reset", () => {
+    const store = createStore();
+    const actions = createSettingsActions(store.set as any, store.get as any, store.setAndGenerateConfig as any);
+    const base = { testUrl: "https://test.example.org", testInterval: 90 };
+    const extras = { testTimeout: 1200, testTolerance: 0, testLazy: false, testExpectedStatus: "200-204" };
+
+    actions.setHealthCheckOptions({ ...base, ...extras });
+    expect(store.state()).toEqual({ ...base, ...extras });
+    expect(store.setAndGenerateConfig).toHaveBeenCalledTimes(1);
+
+    actions.setHealthCheckOptions(base);
+    for (const key of Object.keys(extras)) expect(store.state()[key]).toBeUndefined();
+    expect(store.state()).toMatchObject(base);
+    expect(store.setAndGenerateConfig).toHaveBeenCalledTimes(2);
+  });
+
   it("updates generated config settings through the generation path", () => {
     const store = createStore();
     const actions = createSettingsActions(store.set as any, store.get as any, store.setAndGenerateConfig as any);

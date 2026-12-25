@@ -1,3 +1,4 @@
+import { EMPTY_HEALTH_CHECK } from "@subboost/core/config/health-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { initialState } from "../definitions";
 import { createDialerActions } from "./dialer-actions";
@@ -81,6 +82,10 @@ describe("createDialerActions", () => {
       enabled: false,
     });
     actions.updateDialerProxyGroup("missing", { name: "Ignored" });
+    actions.updateDialerProxyGroup("dialer-1", { testTimeout: 2000 });
+    expect(getState().dialerProxyGroups[0].testTimeout).toBe(2000);
+    actions.updateDialerProxyGroup("dialer-1", EMPTY_HEALTH_CHECK);
+    expect(getState().dialerProxyGroups[0].testTimeout).toBeUndefined();
 
     expect(getState().dialerProxyGroups[0]).toMatchObject({
       id: "dialer-1",

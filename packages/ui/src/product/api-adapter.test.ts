@@ -2,6 +2,18 @@ import { describe, expect, it, vi } from "vitest";
 import { createRulesProductApi } from "./api-adapter";
 
 describe("createRulesProductApi", () => {
+  it("posts the provider URL in the body and forwards preview cancellation", async () => {
+    const preview = { format: "mrs", behavior: "domain", items: ["+.example.org"], truncated: false };
+    const fetchImpl = vi.fn(async () => Response.json(preview));
+    const signal = new AbortController().signal;
+    const url = "https://example.test/domain.mrs?token=private";
+    const api = createRulesProductApi({ fetchImpl });
+    expect(await api.previewRuleSet?.({ url, signal })).toEqual(preview);
+    expect(fetchImpl).toHaveBeenCalledWith("/api/rules/preview", expect.objectContaining({
+      method: "POST", signal, cache: "no-store", body: JSON.stringify({ url }),
+    }));
+  });
+
   it.each([undefined, "/custom/detect"])("posts rule detection to the configured endpoint: %s", async (endpoint) => {
     const metadata = { name: "rules", path: "https://local.subboost.test/rules", format: "text", behavior: "domain" };
     const fetchImpl = vi.fn(async () => Response.json(metadata));

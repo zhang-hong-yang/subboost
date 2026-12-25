@@ -261,6 +261,18 @@ describe("ProxyGroupsCustomGroupsPanel", () => {
     });
   });
 
+  it("updates health overrides without replacing custom member order or filters", () => {
+    const advanced = { testInterval: 90, includeRegex: "HK", memberOrder: [{ kind: "node", name: "HK" }] };
+    mocks.store.customProxyGroups = [{ ...customGroup, advanced }];
+    renderPanel({ 6: "custom-1" });
+    const dialog = mocks.captures.settingsDialogs[0];
+    expect(dialog.healthOptions.testInterval).toBe(90);
+    dialog.onSave({ groupType: "fallback", testInterval: undefined, testLazy: false, listener: null });
+    expect(mocks.store.updateCustomProxyGroup).toHaveBeenCalledWith("custom-1", {
+      groupType: "fallback", advanced: { ...advanced, testInterval: undefined, testLazy: false },
+    });
+  });
+
   it("renames, removes, and changes existing group type", () => {
     const { setters } = renderPanel({ 0: new Set(["custom-1"]), 3: "custom-1", 4: { emoji: "1️⃣", name: "Renamed " }, 5: "" });
 

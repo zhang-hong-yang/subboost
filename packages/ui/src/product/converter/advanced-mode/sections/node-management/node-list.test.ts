@@ -11,6 +11,7 @@ vi.mock("lucide-react", () => ({
   Check: () => React.createElement("span", null, "Check"),
   ChevronDown: () => React.createElement("span", null, "ChevronDown"),
   ChevronUp: () => React.createElement("span", null, "ChevronUp"),
+  GripVertical: () => React.createElement("span", null, "GripVertical"),
   Pencil: () => React.createElement("span", null, "Pencil"),
   RotateCcw: () => React.createElement("span", null, "RotateCcw"),
   Trash2: () => React.createElement("span", null, "Trash2"),
@@ -79,6 +80,7 @@ function callSetter<T>(initial: T) {
 
 function makeProps(overrides: Partial<React.ComponentProps<typeof NodeManagementNodeList>> = {}) {
   return {
+    drag: { draggingId: null, overId: null, handleProps: vi.fn(), rowProps: vi.fn() },
     nodes: [alpha, beta],
     deletedMarkedNodes: [{ originName: "Deleted", name: "[HK] Deleted" }],
     visibleNodes: [alpha, beta],
@@ -141,7 +143,7 @@ describe("NodeManagementNodeList", () => {
           }),
         })
       )
-    ).toContain("请先在上方导入节点");
+    ).toContain("请先在「导入」中添加节点");
 
     expect(
       renderToStaticMarkup(
@@ -211,6 +213,25 @@ describe("NodeManagementNodeList", () => {
 
     buttons.find((button) => button.props.label === "恢复节点 Deleted")?.props.onClick();
     expect(props.restoreDeletedNode).toHaveBeenCalledWith("Deleted");
+  });
+
+  it("attaches handles to active nodes and leaves editing fields independent of drag and arrow keys", () => {
+    const props = makeProps({ orderDrafts: { [alpha.name]: "2x" } });
+    const tree = renderTree(props);
+    const handles = collectElements(tree, (element) => element.props.draggable === true);
+    expect(handles).toHaveLength(2);
+    expect(props.drag.handleProps).toHaveBeenCalledWith(alpha.name);
+    expect(props.drag.rowProps).toHaveBeenCalledWith(beta.name);
+    const preventDefault = vi.fn();
+    handles[0].props.onKeyDown({ key: "ArrowDown", preventDefault });
+    handles[1].props.onKeyDown({ key: "ArrowUp", preventDefault });
+    handles[0].props.onKeyDown({ key: "Tab", preventDefault });
+    expect(preventDefault).toHaveBeenCalledTimes(2);
+    expect(props.moveNode).toHaveBeenNthCalledWith(1, alpha.name, "down");
+    expect(props.moveNode).toHaveBeenNthCalledWith(2, beta.name, "up");
+    const order = collectInputs(tree).find((input) => input.props["aria-label"] === `${alpha.name} 节点序号`);
+    order!.props.onBlur();
+    expect(props.setNodeOrder).not.toHaveBeenCalled();
   });
 
   it("commits and cancels rename while editing a node", () => {

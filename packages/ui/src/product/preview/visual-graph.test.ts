@@ -375,6 +375,59 @@ describe("VisualGraph", () => {
       .toEqual([expect.objectContaining({ id: "r1" }), expect.objectContaining({ id: "active" })]);
   });
 
+  it("projects actual YAML occurrences onto their groups without renumbering or reordering them", () => {
+    mocks.store.customRuleSets = [
+      { id: "r1", name: "Custom label", behavior: "domain", path: "geosite/r1.mrs", target: "Relay" },
+    ];
+    mocks.store.generatedYaml = [
+      "proxies: []",
+      "proxy-groups:",
+      "  - name: Relay",
+      "  - name: 🧩 Custom",
+      "  - name: 🚀 节点选择",
+      "  - name: ⚡ 自动选择",
+      "rule-providers:",
+      "  r1: {behavior: ipcidr}",
+      "  extra: {behavior: classical}",
+      "rules:",
+      "  - DOMAIN,local.subboost.test,DIRECT",
+      "  - RULE-SET,r1,🧩 Custom,no-resolve",
+      "  - RULE-SET,extra,Relay",
+      "  - RULE-SET,r1,Relay",
+      "  - RULE-SET,sel,🧩 Custom",
+      "  - RULE-SET,r1,🧩 Custom,no-resolve",
+      "  - RULE-SET,extra,DIRECT",
+      "  - MATCH,🚀 节点选择",
+    ].join("\n");
+    const { html } = renderGraph();
+    const groups = mocks.captures.proxyGroupsPreview.displayGroups;
+    expect(groups.map((group: any) => group.id)).toEqual(["dialer:d1", "custom:custom-1", "module:select", "module:auto"]);
+    expect(groups[0].rules).toMatchObject([
+      { id: "extra", name: "extra", behavior: "classical", order: 3, noResolve: false },
+      { id: "r1", name: "Custom label", behavior: "ipcidr", order: 4, noResolve: false },
+    ]);
+    expect(groups[1].rules).toMatchObject([
+      { id: "r1", name: "Rule One", behavior: "ipcidr", order: 2, noResolve: true },
+      { id: "sel", name: "Select Rule", behavior: "classical", order: 5, noResolve: false },
+      { id: "r1", name: "Rule One", behavior: "ipcidr", order: 6, noResolve: true },
+    ]);
+    expect(groups[2].rules).toEqual([]);
+    expect(groups[3].rules).toEqual([]);
+    expect(html).toMatch(/>6<\/div><div[^>]*>规则集/);
+  });
+
+  it("preserves rule position and falls back to metadata when a provider has no behavior", () => {
+    mocks.store.generatedYaml = [
+      "proxies: []", "proxy-groups:", "  - name: ⚡ 自动选择", "rules:",
+      "  - RULE-SET,r1,⚡ 自动选择", "  - RULE-SET,unlisted,⚡ 自动选择",
+    ].join("\n");
+    renderGraph();
+    expect(mocks.captures.proxyGroupsPreview.displayGroups[0].rules).toMatchObject([
+      { order: 1, name: "Rule One", behavior: "domain" },
+      { order: 2, name: "unlisted", behavior: "未知" },
+    ]);
+  });
+
   it("treats a shared name as the active custom group when the builtin group is disabled", () => {
     mocks.store.enabledProxyGroups = ["select"];
     mocks.store.customProxyGroups = [{ id: "custom-1", name: "⚡ 自动选择", emoji: "", groupType: "select" }];

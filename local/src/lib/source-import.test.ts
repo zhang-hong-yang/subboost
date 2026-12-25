@@ -198,6 +198,31 @@ describe("local source import transport", () => {
     }));
   });
 
+  it("stops waiting on a stalled DNS lookup without connecting", async () => {
+    mocks.lookup.mockReturnValueOnce(new Promise(() => {}));
+    await expect(runTransport("https://example.com/sub", { timeoutMs: 30 })).resolves.toMatchObject({
+      ok: false, error: expect.stringContaining("超时"), errorInfo: { category: "network" },
+    });
+    expect(mocks.requestPinnedText).not.toHaveBeenCalled();
+  }, 1500);
+
+  it("honors the overall manual import deadline across client profiles", async () => {
+    const controller = new AbortController();
+    const url = "https://example.com/sub";
+    mocks.lookup.mockImplementationOnce(() => {
+      controller.abort();
+      return new Promise(() => {});
+    });
+    mocks.importSubscriptionFromUrl.mockImplementationOnce(async (_, { fetchText }) => {
+      const request = { url, userAgent: "first", purpose: "content", timeoutMs: 15000, maxBytes: 1024 };
+      expect(await fetchText(request)).toMatchObject({ ok: false, error: expect.stringContaining("超时") });
+      return fetchText({ ...request, userAgent: "second" });
+    });
+    await expect(importSourceUrlDirect({ url }, controller.signal)).resolves.toMatchObject({ ok: false });
+    expect(mocks.lookup).toHaveBeenCalledTimes(1);
+    expect(mocks.requestPinnedText).not.toHaveBeenCalled();
+  }, 1500);
+
   it("pins ordinary successful DNS validation results into the connection", async () => {
     mocks.lookup.mockResolvedValueOnce([{ address: "93.184.216.34" }]);
 

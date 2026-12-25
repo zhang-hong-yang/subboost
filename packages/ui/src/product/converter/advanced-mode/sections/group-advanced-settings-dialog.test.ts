@@ -78,12 +78,16 @@ vi.mock("./proxy-group-type-menu", () => ({
 vi.mock("@subboost/ui/store/config-store", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@subboost/ui/store/config-store")>();
   return { ...actual, useConfigStore: Object.assign(
-    (selector: (state: ReturnType<typeof actual.useConfigStore.getState>) => unknown) => selector(actual.useConfigStore.getState()),
+    (selector?: (state: ReturnType<typeof actual.useConfigStore.getState>) => unknown) => {
+      const state = actual.useConfigStore.getState();
+      return selector ? selector(state) : state;
+    },
     actual.useConfigStore
   ) };
 });
 
 import { GroupAdvancedSettingsDialog } from "./group-advanced-settings-dialog";
+import { createHealthDraft } from "./health-check-fields";
 import { useConfigStore } from "@subboost/ui/store/config-store";
 
 const TARGET = { kind: "module" as const, id: "auto" };
@@ -94,7 +98,7 @@ const CONFLICT_STATE = {
   groupListeners: [{ id: "gl-other", target: { kind: "custom" as const, id: "c1" }, port: 9300 }],
 };
 
-// state 索引：0=draftType 1=draftStrategy 2=listenerOn 3=portInput 4=allowLan 5=draftTestUrl
+// state 索引：0=draftType 1=draftStrategy 2=listenerOn 3=portInput 4=allowLan 5=healthDraft 6=draftSharedHealthChecks
 function renderDialog(overrides: Record<number, unknown> = {}, props: Record<string, unknown> = {}) {
   stateMock.enabled = true;
   stateMock.callIndex = 0;
@@ -133,7 +137,7 @@ describe("GroupAdvancedSettingsDialog", () => {
     renderDialog({ 0: "url-test", 6: true });
     const toggle = mocks.captures.switchFields.find((field) => field.label === "共享健康检查");
     expect(toggle.checked).toBe(true);
-    expect(toggle.description).toBeUndefined();
+    expect(toggle.description).toContain("整个订阅");
     mocks.captures.buttons.find((button) => button.children === "取消").onClick();
     expect(useConfigStore.getState().sharedHealthChecks).toBe(false);
     mocks.captures.buttons.find((button) => button.children === "保存").onClick();
@@ -144,15 +148,54 @@ describe("GroupAdvancedSettingsDialog", () => {
     expect(mocks.captures.switchFields.some((field) => field.label === "共享健康检查")).toBe(false);
     useConfigStore.setState({ sharedHealthChecks: false });
   });
-  it("saves the group's test URL and rejects invalid input", () => {
+  it.each(["url-test", "fallback", "load-balance"])("edits a %s group's probes and rejects invalid input", (groupType) => {
     const onSave = vi.fn();
-    renderDialog({ 0: "url-test", 5: " https://local.subboost.test/204 " }, { onSave });
+    const healthOptions = {
+      testUrl: "https://local.subboost.test/204",
+      testInterval: 90,
+      testTimeout: 1800,
+      testExpectedStatus: "204",
+      testLazy: false,
+      ...(groupType === "url-test" ? { testTolerance: 50 } : {}),
+    };
+    renderDialog({}, { groupType, healthOptions, onSave });
     expect(mocks.captures.formFields.some((field) => field.label === "测速地址")).toBe(true);
+    expect(mocks.captures.formFields.some((field) => field.label === "切换容差（毫秒）")).toBe(groupType === "url-test");
+    expect(mocks.captures.switchFields.some((field) => field.label === "共享健康检查")).toBe(groupType === "url-test");
     mocks.captures.buttons.find((button) => button.children === "保存").onClick();
-    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ testUrl: "https://local.subboost.test/204" }));
-    renderDialog({ 0: "url-test", 5: "ftp://local.subboost.test/204" });
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining(healthOptions));
+    const draft = createHealthDraft(healthOptions);
+    renderDialog({ 5: { ...draft, testUrl: "ftp://local.subboost.test/204" } }, { groupType, healthOptions, onSave });
+    const save = mocks.captures.buttons.find((button) => button.children === "保存");
+    expect(save.disabled).toBe(true);
+    save.onClick();
+    expect(onSave).toHaveBeenCalledTimes(1);
+    mocks.captures.buttons.find((button) => button.children === "全部跟随全局").onClick();
+    expect(stateMock.setters[5]).toHaveBeenCalledWith(createHealthDraft({}));
+    renderDialog({ 5: createHealthDraft({}) }, { groupType, healthOptions, onSave });
+    mocks.captures.buttons.find((button) => button.children === "保存").onClick();
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({
+      testUrl: undefined, testInterval: undefined, testTimeout: undefined, testExpectedStatus: undefined,
+      testTolerance: undefined, testLazy: undefined,
+    }));
+  });
+
+  it("validates tolerance only for automatic groups and preserves zero", () => {
+    const onSave = vi.fn();
+    const draft = createHealthDraft({ testTolerance: 0 });
+    const invalid = { ...draft, testTolerance: "-1" };
+    renderDialog({ 5: invalid }, { groupType: "url-test", onSave });
     expect(mocks.captures.buttons.find((button) => button.children === "保存").disabled).toBe(true);
-    renderDialog({ 0: "select" }, { testUrl: "https://local.subboost.test/204", onSave });
+    renderDialog({ 5: invalid }, { groupType: "fallback", onSave });
+    expect(mocks.captures.buttons.find((button) => button.children === "保存").disabled).toBe(false);
+    renderDialog({ 5: draft }, { groupType: "url-test", onSave });
+    mocks.captures.buttons.find((button) => button.children === "保存").onClick();
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ testTolerance: 0 }));
+  });
+
+  it("hides health settings for a manual group and keeps its previous URL", () => {
+    const onSave = vi.fn();
+    renderDialog({}, { healthOptions: { testUrl: "https://local.subboost.test/204" }, onSave });
     expect(mocks.captures.formFields.some((field) => field.label === "测速地址")).toBe(false);
     mocks.captures.buttons.find((button) => button.children === "保存").onClick();
     expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ testUrl: "https://local.subboost.test/204" }));

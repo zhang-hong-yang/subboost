@@ -242,6 +242,8 @@ describe("ProxyGroupsRulesLibrary", () => {
 
   it("renders search states and forwards search controls", () => {
     const { html } = renderLibrary();
+    expect(html).toContain("从规则库添加");
+    expect(mocks.captures.inputs[0]["aria-label"]).toBe("搜索规则集");
     expect(html).toContain("匹配 2");
     expect(mocks.captures.addedRuleSets[0]).toEqual({ showSearchHint: false, totalRules: 30 });
     mocks.captures.inputs[0].onChange({ target: { value: "steam" } });
@@ -476,6 +478,15 @@ describe("ProxyGroupsRulesLibrary", () => {
     addButton().onClick();
     expect(mocks.store.updateCustomProxyGroup).not.toHaveBeenCalled();
     expect(mocks.store.addModuleRules).not.toHaveBeenCalled();
+  });
+
+  it("recognizes an existing custom rule set after its module is renamed", () => {
+    mocks.store.proxyGroupNameOverrides.auto = "Renamed";
+    mocks.store.customRuleSets = [{ ...telegramRule, target: { kind: "module", id: "auto" } }];
+    renderLibrary({ 0: [telegramRule], 1: "module:auto" });
+    mocks.captures.buttons.find((props) => props.children === "添加").onClick();
+    expect(mocks.store.addModuleRules).not.toHaveBeenCalled();
+    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringContaining("1 条已存在") }));
   });
 
   it("handles existing module rules and enabled module additions", () => {

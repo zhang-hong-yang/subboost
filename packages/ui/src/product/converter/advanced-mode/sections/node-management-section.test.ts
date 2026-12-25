@@ -118,14 +118,14 @@ const nodes = [
   },
 ];
 
-function renderSection(overrides: Record<number, unknown> = {}, props = { isExpanded: true, onToggle: vi.fn() }) {
+function renderSection(overrides: Record<number, unknown> = {}) {
   stateMock.enabled = true;
   stateMock.callIndex = 0;
   stateMock.overrides = overrides;
   stateMock.setters = [];
   try {
-    const html = renderToStaticMarkup(React.createElement(NodeManagementSection, props));
-    return { html, setters: stateMock.setters, props };
+    const html = renderToStaticMarkup(React.createElement(NodeManagementSection));
+    return { html, setters: stateMock.setters };
   } finally {
     stateMock.enabled = false;
   }
@@ -181,7 +181,6 @@ describe("NodeManagementSection", () => {
     expect(mocks.captures.header).toEqual(
       expect.objectContaining({
         title: "节点管理",
-        isExpanded: true,
       })
     );
     expect(mocks.captures.input).toEqual(expect.objectContaining({ value: "gone", disabled: false }));
@@ -460,6 +459,20 @@ describe("NodeManagementSection", () => {
     );
   });
 
+  it("keeps search-hidden slots in place when dragging and moving with arrows", () => {
+    const last = { ...nodes[0], name: "[HK] Gamma" };
+    mocks.store.nodes = [...nodes, last];
+    renderSection({ 3: "HK", 9: last.name });
+    const { drag, moveNode, setNodeOrder } = mocks.captures.nodeList;
+    const event = { preventDefault: vi.fn(), stopPropagation: vi.fn() };
+    drag.rowProps(nodes[0].name).onDrop(event);
+    expect(mocks.store.setNodeOrder).toHaveBeenCalledWith(last.name, 1, [nodes[0].name, last.name]);
+    moveNode(nodes[0].name, "down");
+    expect(mocks.store.setNodeOrder).toHaveBeenCalledWith(nodes[0].name, 2, [nodes[0].name, last.name]);
+    setNodeOrder(last.name, 2);
+    expect(mocks.store.setNodeOrder).toHaveBeenCalledWith(last.name, 2, [nodes[0].name, nodes[1].name, last.name]);
+  });
+
   it("only treats a usable http(s) source as a proxy-provider output", () => {
     for (const content of ["", "not a url", "ftp://example.com/provider"]) {
       mocks.store.sources = [
@@ -501,10 +514,7 @@ describe("NodeManagementSection", () => {
     expect(unchangedErrors).toEqual({ Beta: "bad" });
   });
 
-  it("renders the collapsed and empty states without node-list children", () => {
-    renderSection({}, { isExpanded: false, onToggle: vi.fn() });
-    expect(mocks.captures.nodeList).toBeUndefined();
-
+  it("renders empty states without node-list children", () => {
     mocks.store.nodes = [];
     mocks.store.deletedNodeNames = [];
     mocks.store.deletedNodes = [];

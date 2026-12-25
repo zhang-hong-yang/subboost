@@ -41,6 +41,8 @@
 
 ## Development Notes
 
+For editor changes, see the [development and testing guide](./docs/editor-development.md) and [feature roadmap](./docs/editor-roadmap.md) (both in Chinese).
+
 Developers can start a local development environment from source:
 
 ```bash

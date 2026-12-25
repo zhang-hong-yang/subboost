@@ -177,6 +177,9 @@ vi.mock("@subboost/ui/components/ui/textarea", () => ({
   },
 }));
 vi.mock("@subboost/ui/components/ui/toaster", () => ({ toast: mocks.toast }));
+vi.mock("@subboost/core/config/defaults", () => ({
+  DEFAULT_SUBBOOST_CONFIG: { testUrl: "https://test.example/204", testInterval: 300 },
+}));
 vi.mock("@subboost/core/generator/proxy-groups", () => ({
   PROXY_GROUP_MODULES: [
     { id: "auto", name: "Auto", rules: [] },
@@ -389,7 +392,7 @@ describe("public advanced UI extra branch coverage", () => {
     ];
 
     const { setters } = render(
-      React.createElement(DialerProxyGroupsSection, { isExpanded: true, onToggle: vi.fn() }),
+      React.createElement(DialerProxyGroupsSection),
       { 0: new Set(["g-a"]), 1: true, 2: { emoji: "🔗", name: "" }, 3: "g-a", 4: { emoji: "", name: "" }, 5: { "g-a": "missing" }, 6: { "g-a": "missing" } }
     );
 
@@ -424,7 +427,7 @@ describe("public advanced UI extra branch coverage", () => {
     ];
 
     const { html, setters } = render(
-      React.createElement(DialerProxyGroupsSection, { isExpanded: true, onToggle: vi.fn() }),
+      React.createElement(DialerProxyGroupsSection),
       {
         0: new Set(["g-menu"]),
         1: true,
@@ -463,7 +466,7 @@ describe("public advanced UI extra branch coverage", () => {
       { id: "disabled", name: "Disabled", enabled: false, relayNodes: ["DIRECT", "Alpha"], targetNodes: ["Beta"], type: "select" },
     ];
 
-    render(React.createElement(DialerProxyGroupsSection, { isExpanded: true, onToggle: vi.fn() }));
+    render(React.createElement(DialerProxyGroupsSection));
 
     mocks.captures.switches[1].onCheckedChange(true);
     expect(mocks.store.updateDialerProxyGroup).toHaveBeenCalledWith("disabled", {
@@ -492,7 +495,7 @@ describe("public advanced UI extra branch coverage", () => {
     mocks.store.deletedNodeNames = [123, "Gone"];
     mocks.store.listenerPorts = { "[HK] Alpha": 7891 };
 
-    const { setters } = render(React.createElement(NodeManagementSection, { isExpanded: true, onToggle: vi.fn() }), {
+    const { setters } = render(React.createElement(NodeManagementSection), {
       5: {},
       6: {},
     });
@@ -522,7 +525,7 @@ describe("public advanced UI extra branch coverage", () => {
       { id: "s1", type: "url", content: "https://example.com/sub", tag: "", parsed: true, nodeCount: 1, parsing: true },
     ];
 
-    const { html } = render(React.createElement(InputSection, { isExpanded: true, onToggle: vi.fn() }), {
+    const { html } = render(React.createElement(InputSection), {
       0: true,
       1: "s1",
       2: {

@@ -1,7 +1,7 @@
 import { loadMihomoYaml } from "@subboost/core/config/yaml-schema";
 import { buildPolicyTargetContext } from "@subboost/core/generator/policy-targets";
 import { isSubscriptionInfoNodeName } from "@subboost/core/subscription/info-node-name";
-import type { ProxyGroup } from "@subboost/core/types/config";
+import type { ClashConfig, ProxyGroup } from "@subboost/core/types/config";
 import type { ParsedNode } from "@subboost/core/types/node";
 
 function namedEntries<T extends { name: string }>(items: unknown[]): T[] {
@@ -13,7 +13,7 @@ function namedEntries<T extends { name: string }>(items: unknown[]): T[] {
 export function getGeneratedConfigPreview(yaml: string | undefined) {
   if (!yaml?.trim()) return undefined;
   try {
-    const config = loadMihomoYaml(yaml) as Record<string, unknown> | null;
+    const config = loadMihomoYaml(yaml) as ClashConfig | null;
     if (!config) return undefined;
     const groups = config["proxy-groups"];
     const proxies = config.proxies;
@@ -24,7 +24,10 @@ export function getGeneratedConfigPreview(yaml: string | undefined) {
       proxyGroups.map((group) => group.name),
       nodes.map((node) => node.name).filter((name) => !isSubscriptionInfoNodeName(name)),
     );
-    return { nodes, proxyGroups, policyContext };
+    const rules = Array.isArray(config.rules) && config.rules.every((rule) => typeof rule === "string")
+      ? config.rules : undefined;
+    const ruleProviders = config["rule-providers"];
+    return { nodes, proxyGroups, policyContext, rules, ruleProviders };
   } catch {
     return undefined;
   }

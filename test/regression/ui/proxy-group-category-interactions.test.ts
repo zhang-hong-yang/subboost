@@ -42,6 +42,8 @@ vi.mock("react", async (importOriginal) => {
 });
 
 vi.mock("lucide-react", () => ({
+  GripVertical: () => null,
+  LockKeyhole: () => null,
   ChevronDown: () => null,
   ChevronRight: () => null,
   RotateCcw: () => null,
@@ -76,6 +78,7 @@ vi.mock("../../../packages/ui/src/product/converter/advanced-mode/sections/group
 }));
 
 import { CATEGORY_INFO, PROXY_GROUP_MODULES } from "@subboost/core/generator/proxy-groups";
+import { GroupOrderList } from "../../../packages/ui/src/product/converter/group-order-list";
 import { ProxyGroupsCategories } from "../../../packages/ui/src/product/converter/advanced-mode/sections/proxy-groups-categories";
 
 function collectElements(
@@ -100,14 +103,14 @@ function collectText(node: React.ReactNode, output: string[] = []) {
   return output.join("");
 }
 
-function renderCategories(overrides: Record<number, unknown> = {}) {
+function renderCategories(overrides: Record<number, unknown> = {}, matchingNames?: Set<string>) {
   reactState.index = 0;
   reactState.overrides = {
     0: new Set(Object.keys(CATEGORY_INFO)),
     ...overrides,
   };
   reactState.setters = [];
-  const tree = ProxyGroupsCategories();
+  const tree = ProxyGroupsCategories({ matchingNames });
   const moduleCards = collectElements(tree, (element) => Boolean(element.props.module && element.props.onToggleEnabled))
     .map((element) => element.props);
   const settingsDialogs = collectElements(tree, (element) => Boolean(element.props.listenerTarget && element.props.onSave))
@@ -165,6 +168,61 @@ describe("UI component coverage: proxy-group categories", () => {
     vi.clearAllMocks();
     mocks.store = baseStore();
     mocks.confirmDialog.mockResolvedValue(true);
+  });
+
+  it("keeps filtered groups in their original positions when moving visible groups by keyboard", () => {
+    mocks.store.enabledProxyGroups = ["auto"];
+    const auto = PROXY_GROUP_MODULES.find((group) => group.id === "auto")!.name;
+    mocks.store.customProxyGroups.push({ id: "off", name: "Off", enabled: false });
+    mocks.store.dialerProxyGroups = [{ id: "relay", name: "Relay" }, { name: "Disabled", enabled: false }];
+    mocks.store.generatedYaml = JSON.stringify({
+      proxies: [], "proxy-groups": [auto, "Relay", "Custom", "Other"].map((name) => ({ name })),
+    });
+    mocks.store.setProxyGroupOrder = vi.fn();
+    const { tree } = renderCategories({}, new Set([auto, "Custom"]));
+    const panel = collectElements(tree, (el) => !!el.props.renderCards)[0];
+    const content = panel.props.renderCards([React.createElement(({ display }: { display: { full: string } }) => display.full, { display: { full: "Custom" } })]);
+    const list = collectElements(content, (el) => el.type === GroupOrderList)[0];
+    const buttons = collectElements(GroupOrderList(list.props as Parameters<typeof GroupOrderList>[0]), (el) => el.type === "button");
+    const preventDefault = vi.fn();
+    for (const key of ["Tab", "ArrowUp", "ArrowDown"]) buttons[0].props.onKeyDown({ key, preventDefault });
+    expect(preventDefault).toHaveBeenCalledTimes(2);
+    expect(mocks.store.setProxyGroupOrder).toHaveBeenCalledExactlyOnceWith(["custom:custom", "dialer:relay", "module:auto", "name:Other"]);
+    collectElements(tree, (el) => el.props.children === "全部分类")[0].props.onClick();
+    expect(reactState.setters[5]).toHaveBeenCalledWith(true);
+    const byCategory = renderCategories({ 5: true });
+    expect(collectText(byCategory.tree)).toContain("当前按分类浏览");
+    expect(mocks.store.setProxyGroupOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores external drops and drags group rules across locked positions", () => {
+    const onMove = vi.fn();
+    const rows = ["first", "fixed", "last"].map((id) => ({ id, name: id, locked: id === "fixed", content: id }));
+    const render = (dragging: string | null = null) => {
+      reactState.index = 0;
+      reactState.setters = [];
+      reactState.overrides = { 0: dragging };
+      return GroupOrderList({ rows, kind: "组内规则", onMove });
+    };
+    const event = { preventDefault: vi.fn(), stopPropagation: vi.fn(), dataTransfer: { setData: vi.fn(), dropEffect: "" } };
+    const initial = render();
+    initial[2].props.onDragOver(event);
+    initial[2].props.onDrop(event);
+    expect(event.preventDefault).not.toHaveBeenCalled();
+    const handles = collectElements(initial, (el) => el.type === "button");
+    expect(handles[1].props.disabled).toBe(true);
+    handles[0].props.onDragStart(event);
+    const dragging = reactState.setters[0].mock.calls[0][0];
+    const sameRow = render(dragging)[0];
+    sameRow.props.onDragOver(event);
+    sameRow.props.onDrop(event);
+    expect(onMove).not.toHaveBeenCalled();
+    const active = render(dragging);
+    active[2].props.onDragOver(event);
+    expect(event.dataTransfer.dropEffect).toBe("move");
+    active[2].props.onDrop(event);
+    expect(onMove).toHaveBeenCalledExactlyOnceWith(["first", "last"], "first", "last");
+    expect(reactState.setters[0]).toHaveBeenCalledWith(null);
   });
 
   it("renders the enabled advanced-mode status and ignores an empty module id", () => {

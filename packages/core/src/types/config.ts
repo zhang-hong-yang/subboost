@@ -178,10 +178,17 @@ export interface ClashConfig {
   [key: string]: unknown;
 }
 
-/**
- * 用户配置选项
- */
-export interface UserConfig {
+export type HealthCheckOptions = {
+  testUrl?: string;
+  testInterval?: number; // 秒
+  testTimeout?: number; // 毫秒
+  testTolerance?: number; // 毫秒，仅 url-test
+  testExpectedStatus?: string;
+  testLazy?: boolean;
+};
+
+/** 用户配置选项 */
+export interface UserConfig extends HealthCheckOptions {
   // 代理组设置
   enabledGroups: string[];
   autoSelectStrategy: "url-test" | "fallback" | "load-balance";
@@ -263,8 +270,7 @@ export function isProxyGroupGroupType(value: unknown): value is ProxyGroupGroupT
   return typeof value === "string" && (PROXY_GROUP_GROUP_TYPES as readonly string[]).includes(value);
 }
 
-export interface ProxyGroupAdvancedConfig {
-  testUrl?: string;
+export interface ProxyGroupAdvancedConfig extends HealthCheckOptions {
   sourceIds?: string[];
   regions?: NodeRegion[];
   includeRegex?: string;

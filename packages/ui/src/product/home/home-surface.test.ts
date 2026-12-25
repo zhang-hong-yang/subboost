@@ -255,7 +255,8 @@ describe("HomeSurface", () => {
     renderToStaticMarkup(React.createElement(HomeSurface));
 
     expect(mocks.configSetState).toHaveBeenCalledWith(expect.any(Function));
-    const updated = mocks.configSetState.mock.calls[0][0]({ previous: true });
+    const updated = mocks.configSetState.mock.calls[0][0]({ previous: true, testTimeout: 2000 });
+    expect(updated.testTimeout).toBeUndefined();
     expect(updated).toEqual(expect.objectContaining({
       previous: true,
       nodes: [{ name: "Restored" }],

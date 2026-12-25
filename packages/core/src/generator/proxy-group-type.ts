@@ -1,11 +1,12 @@
 import {
   DEFAULT_LOAD_BALANCE_STRATEGY,
+  type HealthCheckOptions,
   type LoadBalanceStrategy,
   type ProxyGroup,
   type ProxyGroupGroupType,
 } from "@subboost/core/types/config";
 
-type BuildTypedProxyGroupOptions = {
+type BuildTypedProxyGroupOptions = HealthCheckOptions & {
   name: string;
   groupType: ProxyGroupGroupType;
   proxies: string[];
@@ -33,6 +34,10 @@ export function buildTypedProxyGroup({
   proxies,
   testUrl,
   testInterval,
+  testTimeout,
+  testTolerance,
+  testExpectedStatus,
+  testLazy,
   strategy,
   extraFields = {},
   urlTestLazy = false,
@@ -44,34 +49,13 @@ export function buildTypedProxyGroup({
     ...extraFields,
   };
 
-  switch (groupType) {
-    case "url-test":
-      return {
-        ...base,
-        type: "url-test",
-        url: testUrl,
-        interval: testInterval,
-        lazy: urlTestLazy,
-      };
-    case "fallback":
-      return {
-        ...base,
-        type: "fallback",
-        url: testUrl,
-        interval: testInterval,
-      };
-    case "load-balance":
-      return {
-        ...base,
-        type: "load-balance",
-        url: testUrl,
-        interval: testInterval,
-        strategy: strategy ?? DEFAULT_LOAD_BALANCE_STRATEGY,
-      };
-    case "direct-first":
-    case "reject-first":
-    case "select":
-    default:
-      return base;
-  }
+  if (groupType !== "url-test" && groupType !== "fallback" && groupType !== "load-balance") return base;
+
+  const group: ProxyGroup = { ...base, type: groupType, url: testUrl, interval: testInterval };
+  if (testTimeout !== undefined) group.timeout = testTimeout;
+  if (testExpectedStatus) group["expected-status"] = testExpectedStatus;
+  if (testLazy !== undefined || groupType === "url-test") group.lazy = testLazy ?? urlTestLazy;
+  if (groupType === "url-test" && testTolerance !== undefined) group.tolerance = testTolerance;
+  if (groupType === "load-balance") group.strategy = strategy ?? DEFAULT_LOAD_BALANCE_STRATEGY;
+  return group;
 }

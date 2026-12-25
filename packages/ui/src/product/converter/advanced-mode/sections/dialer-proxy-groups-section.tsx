@@ -48,13 +48,7 @@ type DialerSelectableNode = {
 const DIRECT_RELAY_OPTION: DialerSelectableNode = { name: "DIRECT", type: "DIRECT" };
 const DIALER_NODE_LIST_HEIGHT_CLASS = "max-h-56 overflow-y-auto custom-scrollbar space-y-1";
 
-export function DialerProxyGroupsSection({
-  isExpanded,
-  onToggle,
-}: {
-  isExpanded: boolean;
-  onToggle: () => void;
-}) {
+export function DialerProxyGroupsSection() {
   const {
     nodes,
     nodeNameFilter,
@@ -195,29 +189,27 @@ export function DialerProxyGroupsSection({
   };
 
   return (
-    <div>
-      <SectionHeader
-        icon={LinkIcon}
-        title="中转代理组"
-        isExpanded={isExpanded}
-        onToggle={onToggle}
-        badge={
-          <Badge
-            variant="outline"
-            className={cn(
-              "ml-auto",
-              dialerProxyGroups.length > 0
-                ? "border-blue-500/50 bg-blue-500/10 text-blue-300"
-                : "border-ink/15 bg-ink/5 text-fg-60"
-            )}
-          >
-            {dialerProxyGroups.length > 0 ? `${dialerProxyGroups.length} 组` : "可选"}
-          </Badge>
-        }
-      />
+    <>
+      <section>
+        <SectionHeader
+          icon={LinkIcon}
+          title="中转代理组"
+          badge={
+            <Badge
+              variant="outline"
+              className={cn(
+                "ml-auto",
+                dialerProxyGroups.length > 0
+                  ? "border-blue-500/50 bg-blue-500/10 text-blue-300"
+                  : "border-ink/15 bg-ink/5 text-fg-60"
+              )}
+            >
+              {dialerProxyGroups.length > 0 ? `${dialerProxyGroups.length} 组` : "可选"}
+            </Badge>
+          }
+        />
 
-      {isExpanded && (
-        <div className="mt-2 space-y-3 pl-6">
+        <div className="mt-2 space-y-3">
           {/* 已有的中转组 */}
           {dialerProxyGroups.map((group) => {
             const isEnabled = group.enabled !== false;
@@ -658,7 +650,7 @@ export function DialerProxyGroupsSection({
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-      )}
+      </section>
 
       {(() => {
         const settingsGroup = settingsDialerGroupId
@@ -675,13 +667,13 @@ export function DialerProxyGroupsSection({
             groupName={settingsGroup.name}
             groupType={settingsGroup.type}
             strategy={settingsGroup.strategy}
-            testUrl={settingsGroup.testUrl}
+            healthOptions={settingsGroup}
             listenerTarget={target}
             listenerBinding={findGroupListenerBinding(groupListeners, target)}
             conflictState={listenerConflictState}
-            onSave={({ groupType, strategy, listener, testUrl }) => {
+            onSave={({ groupType, strategy, listener, ...health }) => {
               updateDialerProxyGroup(settingsGroup.id, {
-                testUrl,
+                ...health,
                 type: groupType,
                 ...(groupType === "load-balance"
                   ? { strategy: strategy ?? settingsGroup.strategy ?? DEFAULT_LOAD_BALANCE_STRATEGY }
@@ -692,6 +684,6 @@ export function DialerProxyGroupsSection({
           />
         );
       })()}
-    </div>
+    </>
   );
 }

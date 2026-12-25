@@ -44,13 +44,9 @@ export function prepareRefreshCacheResult(params: {
   maxNodesPerSubscription: number;
   proxyProviders?: Record<string, unknown>;
 }): PreparedRefreshCacheResult {
-  const { testUrl, testInterval } = getEffectiveTestOptions(params.config);
   const proxyProviders =
     params.proxyProviders ??
-    buildProxyProvidersFromConfig(params.config, {
-      testUrl,
-      testInterval,
-    });
+    buildProxyProvidersFromConfig(params.config, getEffectiveTestOptions(params.config));
   const hasProxyProviders = Boolean(
     proxyProviders && Object.keys(proxyProviders).length > 0
   );

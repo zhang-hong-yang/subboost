@@ -1,3 +1,4 @@
+import { EMPTY_HEALTH_CHECK } from "@subboost/core/config/health-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PROXY_GROUP_MODULES } from "@subboost/core/generator/proxy-groups";
 import { buildGeneratedRuleEntries, resolveAppliedRuleOrder } from "@subboost/core/generator/rules";
@@ -154,6 +155,14 @@ describe("createProxyGroupActions", () => {
     actions.updateProxyGroupAdvanced("", { includeRegex: "Ignored" });
     actions.updateProxyGroupAdvanced("missing", { includeRegex: "Ignored" });
     expect(getState()).toBe(beforeMissingUpdate);
+  });
+
+  it("removes only the health overrides when a group switches back to inherited settings", () => {
+    const { actions, getState } = createHarness();
+    actions.updateProxyGroupAdvanced("auto", { testLazy: false, testTolerance: 0, includeRegex: "HK" });
+    expect(getState().proxyGroupAdvanced.auto).toMatchObject({ testLazy: false, testTolerance: 0 });
+    actions.updateProxyGroupAdvanced("auto", EMPTY_HEALTH_CHECK);
+    expect(getState().proxyGroupAdvanced.auto).toEqual({ includeRegex: "HK" });
   });
 
   it("updates advanced config from empty state and empty patches", () => {

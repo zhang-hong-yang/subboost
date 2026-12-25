@@ -4,6 +4,7 @@ import { HomeSurface, type HomeSurfaceAdapter } from "@subboost/ui/product/home/
 import { readJsonResponse, readSourceImportResponse } from "@subboost/ui/product/client-response";
 import { createRulesProductApi, type QuickTemplateDetail } from "@subboost/ui/product/api-adapter";
 import { LOCAL_AUTO_UPDATE_POLICY } from "@local/lib/auto-update-policy";
+import { MANUAL_IMPORT_TIMEOUT_MS } from "@local/lib/source-import-limits";
 
 type TemplateListResponse = {
   templates?: Array<{ id: string; name?: string; description?: string }>;
@@ -15,18 +16,26 @@ const localHomeAdapter: HomeSurfaceAdapter = {
   productApi: {
     sourceImport: {
       importSource: async (request) => {
-        const data = await readSourceImportResponse(
-          await fetch("/api/source-import", {
+        // Give the server time to return its own diagnostic before aborting the browser request.
+        const signal = AbortSignal.timeout(MANUAL_IMPORT_TIMEOUT_MS + 5_000);
+        try {
+          const response = await fetch("/api/source-import", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(request),
-          })
-        );
-        return {
-          content: typeof data.content === "string" ? data.content : "",
-          headers: data.headers || {},
-          parseResult: data.parseResult,
-        };
+            signal,
+          });
+          const data = await readSourceImportResponse(response);
+          signal.throwIfAborted();
+          return {
+            content: typeof data.content === "string" ? data.content : "",
+            headers: data.headers || {},
+            parseResult: data.parseResult,
+          };
+        } catch (error) {
+          if (signal.aborted) throw new Error("订阅导入超时，请检查 SubBoost 服务及网络后重试");
+          throw error;
+        }
       },
     },
     templates: {

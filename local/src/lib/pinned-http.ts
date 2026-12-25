@@ -1,6 +1,7 @@
 import { isIP } from "node:net";
 import { request as httpRequest, type IncomingHttpHeaders, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
+import { pipeline } from "node:stream/promises";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 
 export class ResponseTooLargeError extends Error {
@@ -28,28 +29,27 @@ function normalizeHeaders(headers: IncomingHttpHeaders): Record<string, string> 
 
 async function readLimitedBodyBytes(response: IncomingMessage, maxBytes: number): Promise<Buffer> {
   const encoding = String(response.headers["content-encoding"] || "").trim().toLowerCase();
-  const decoded = encoding === "gzip" || encoding === "x-gzip"
-    ? response.pipe(createGunzip())
+  const decoder = encoding === "gzip" || encoding === "x-gzip"
+    ? createGunzip()
     : encoding === "deflate"
-      ? response.pipe(createInflate())
+      ? createInflate()
       : encoding === "br"
-        ? response.pipe(createBrotliDecompress())
-        : response;
+        ? createBrotliDecompress()
+        : null;
 
   const chunks: Buffer[] = [];
   let total = 0;
-  try {
-    for await (const raw of decoded) {
+  const collect = async (body: AsyncIterable<Buffer>) => {
+    for await (const raw of body) {
       const chunk = Buffer.isBuffer(raw) ? raw : Buffer.from(raw);
       total += chunk.byteLength;
       if (total > maxBytes) throw new ResponseTooLargeError();
       chunks.push(chunk);
     }
-  } catch (error) {
-    response.destroy();
-    if (decoded !== response) decoded.destroy();
-    throw error;
-  }
+  };
+  // A plain pipe leaves the decoder waiting when the HTTP response is aborted.
+  if (decoder) await pipeline(response, decoder, collect);
+  else await pipeline(response, collect);
   return Buffer.concat(chunks, total);
 }
 

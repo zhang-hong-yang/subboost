@@ -1,5 +1,6 @@
 import type { ConfigState, SourceType, SubscriptionSource } from "./definitions";
 import { initialState } from "./definitions";
+import { normalizeHealthCheckOptions } from "@subboost/core/config/health-check";
 import { safeParseJsonObject } from "@subboost/core/json";
 import { normalizeNodeNameFilterConfig } from "@subboost/core/subscription/node-name-filter";
 import { resolveProxyGroupAdvancedModeEnabled } from "@subboost/core/proxy-group-advanced-mode";
@@ -125,6 +126,7 @@ function hasMeaningfulConfig(state: ConfigState): boolean {
     hasRecordEntries(state.proxyGroupNameOverrides) ||
     state.proxyGroupOrder.length > 0 ||
     state.ruleOrder.length > 0 ||
+    state.lockedRuleKeys?.length > 0 ||
     state.proxyGroupAdvancedModeEnabled !== initialState.proxyGroupAdvancedModeEnabled ||
     state.moduleRuleEditWarningAccepted !== initialState.moduleRuleEditWarningAccepted ||
     state.appliedTemplateId !== initialState.appliedTemplateId ||
@@ -136,6 +138,10 @@ function hasMeaningfulConfig(state: ConfigState): boolean {
     state.allowLan !== initialState.allowLan ||
     state.testUrl !== initialState.testUrl ||
     state.testInterval !== initialState.testInterval ||
+    state.testTimeout !== undefined ||
+    state.testTolerance !== undefined ||
+    state.testLazy !== undefined ||
+    state.testExpectedStatus !== undefined ||
     state.sharedHealthChecks !== initialState.sharedHealthChecks ||
     state.ruleProviderBaseUrl !== initialState.ruleProviderBaseUrl ||
     state.cnIpNoResolve !== initialState.cnIpNoResolve ||
@@ -164,14 +170,14 @@ function buildHandoffState(state: ConfigState): Partial<ConfigState> {
     proxyGroupNameOverrides: state.proxyGroupNameOverrides,
     proxyGroupOrder: state.proxyGroupOrder,
     ruleOrder: state.ruleOrder,
+    lockedRuleKeys: state.lockedRuleKeys,
     proxyGroupAdvancedModeEnabled: state.proxyGroupAdvancedModeEnabled,
     moduleRuleEditWarningAccepted: state.moduleRuleEditWarningAccepted,
     appliedTemplateId: state.appliedTemplateId,
     dnsYaml: state.dnsYaml,
     mixedPort: state.mixedPort,
     allowLan: state.allowLan,
-    testUrl: state.testUrl,
-    testInterval: state.testInterval,
+    ...normalizeHealthCheckOptions(state),
     sharedHealthChecks: state.sharedHealthChecks,
     ruleProviderBaseUrl: state.ruleProviderBaseUrl,
     cnIpNoResolve: state.cnIpNoResolve,
@@ -228,6 +234,8 @@ function normalizeHandoffState(raw: unknown): Partial<ConfigState> | null {
   if (proxyGroupOrder) out.proxyGroupOrder = proxyGroupOrder;
   const ruleOrder = stringArray(raw.ruleOrder);
   if (ruleOrder) out.ruleOrder = ruleOrder;
+  const locks = stringArray(raw.lockedRuleKeys);
+  if (locks) out.lockedRuleKeys = locks;
   if (typeof raw.moduleRuleEditWarningAccepted === "boolean") out.moduleRuleEditWarningAccepted = raw.moduleRuleEditWarningAccepted;
   if (typeof raw.appliedTemplateId === "string" || raw.appliedTemplateId === null) {
     out.appliedTemplateId = raw.appliedTemplateId;
@@ -235,8 +243,7 @@ function normalizeHandoffState(raw: unknown): Partial<ConfigState> | null {
   if (typeof raw.dnsYaml === "string") out.dnsYaml = raw.dnsYaml;
   if (typeof raw.mixedPort === "number" && Number.isFinite(raw.mixedPort)) out.mixedPort = raw.mixedPort;
   if (typeof raw.allowLan === "boolean") out.allowLan = raw.allowLan;
-  if (typeof raw.testUrl === "string") out.testUrl = raw.testUrl;
-  if (typeof raw.testInterval === "number" && Number.isFinite(raw.testInterval)) out.testInterval = raw.testInterval;
+  Object.assign(out, normalizeHealthCheckOptions(raw));
   out.sharedHealthChecks = raw.sharedHealthChecks === true;
   if (typeof raw.ruleProviderBaseUrl === "string") out.ruleProviderBaseUrl = raw.ruleProviderBaseUrl;
   if (typeof raw.cnIpNoResolve === "boolean") out.cnIpNoResolve = raw.cnIpNoResolve;

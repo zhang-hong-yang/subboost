@@ -132,6 +132,12 @@ describe("auth config handoff", () => {
     expect(storage.setItem).not.toHaveBeenCalled();
   });
 
+  it("captures a health-check-only edit even if the value is false", () => {
+    installStorage(createStorage());
+    captureAuthConfigHandoff({ ...structuredClone(initialState), testLazy: false });
+    expect(consumeAuthConfigHandoff()?.testLazy).toBe(false);
+  });
+
   it("captures and consumes a meaningful config snapshot", () => {
     vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
     const storage = createStorage();

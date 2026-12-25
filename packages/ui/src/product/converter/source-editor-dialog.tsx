@@ -60,7 +60,8 @@ export function SourceEditorDialog({
   ) : null;
 
   const footer = (
-    <div className="flex shrink-0 justify-end gap-2">
+    <div className="flex shrink-0 items-center justify-between gap-2">
+      <span className="text-xs text-fg-50">修改后关闭窗口会重新导入该来源。</span>
       <Button variant="outline" onClick={onClose}>完成</Button>
     </div>
   );
@@ -79,19 +80,23 @@ export function SourceEditorDialog({
         </DialogHeader>
 
         {source ? (
-          <DialogBody className="flex flex-col gap-3">
+          <DialogBody className="flex flex-col gap-3 overscroll-contain">
             {meta}
 
             <div className="flex min-h-0 flex-1 flex-col gap-1">
               <p className="text-xs text-fg-60">{sourceTypeInfo[source.type].label}</p>
               {source.type === "url" ? (
                 <div className="space-y-3">
-                  <div className="flex items-center gap-3">
-                    <Input
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                    <Textarea
+                      rows={2}
+                      aria-label="订阅链接"
+                      inputMode="url"
+                      spellCheck={false}
                       value={source.content}
-                      onChange={(event) => onUpdateContent(source.id, event.target.value)}
+                      onChange={(event) => onUpdateContent(source.id, event.target.value.replace(/[\r\n]/g, ""))}
                       placeholder={sourceTypeInfo[source.type].placeholder}
-                      className="min-w-0 flex-1 text-xs"
+                      className="field-sizing-content min-h-16 max-h-40 min-w-0 resize-y overscroll-contain font-mono text-xs leading-5 transition-colors sm:flex-1"
                     />
                     <div className="flex h-10 flex-none items-center gap-2 rounded-xl border border-ink/10 bg-ink/5 px-3">
                       <span className="whitespace-nowrap text-xs text-fg-70">proxy-providers模式</span>
@@ -157,10 +162,12 @@ export function SourceEditorDialog({
                 </div>
               ) : (
                 <Textarea
+                  aria-label={sourceTypeInfo[source.type].label}
+                  spellCheck={false}
                   value={source.content}
                   onChange={(event) => onUpdateContent(source.id, event.target.value)}
                   placeholder={sourceTypeInfo[source.type].placeholder}
-                  className="min-h-[9rem] flex-1 text-xs font-mono"
+                  className="min-h-[9rem] flex-1 overscroll-contain font-mono text-xs leading-5 custom-scrollbar"
                 />
               )}
             </div>

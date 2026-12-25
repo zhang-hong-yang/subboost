@@ -52,6 +52,7 @@ vi.mock("lucide-react", () => ({
   Check: () => null,
   Clock: () => null,
   Copy: () => null,
+  CopyPlus: () => null,
   Download: () => null,
   ExternalLink: () => null,
   FileCode: () => null,

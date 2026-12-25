@@ -5,6 +5,7 @@ import { normalizeCustomRuleValue } from "@subboost/core/rules/custom-rule-value
 import { supportsNoResolve } from "@subboost/core/rules/custom-rule-types";
 import { resolveProxyGroupAdvancedModeEnabled } from "@subboost/core/proxy-group-advanced-mode";
 import { normalizeProxyGroupAdvancedConfig } from "@subboost/core/proxy-group-advanced";
+import { EMPTY_HEALTH_CHECK, normalizeHealthCheckOptions } from "@subboost/core/config/health-check";
 import { normalizeProxyGroupTargetRef } from "@subboost/core/proxy-group-targets";
 import {
   isValidRuleSetPathOrUrl,
@@ -97,6 +98,8 @@ export function validateSubBoostTemplateConfig(value: unknown): ValidationResult
   if (!testUrl.ok) return testUrl;
   const testInterval = parsePositiveInteger(value.testInterval, "testInterval");
   if (!testInterval.ok) return testInterval;
+  const health = parseHealthOptions(value);
+  if (!health.ok) return health;
   const sharedHealthChecks = parseOptionalBoolean(value.sharedHealthChecks, "sharedHealthChecks");
   if (!sharedHealthChecks.ok) return sharedHealthChecks;
   const ruleProviderBaseUrl = parseHttpUrlString(value.ruleProviderBaseUrl, "ruleProviderBaseUrl");
@@ -148,6 +151,7 @@ export function validateSubBoostTemplateConfig(value: unknown): ValidationResult
       dnsYaml: dnsYaml.value,
       mixedPort: mixedPort.value,
       allowLan: allowLan.value,
+      ...health.value,
       testUrl: testUrl.value,
       testInterval: testInterval.value,
       sharedHealthChecks: sharedHealthChecks.value ?? false,
@@ -158,6 +162,14 @@ export function validateSubBoostTemplateConfig(value: unknown): ValidationResult
 
 function invalid(error: string): { ok: false; error: string } {
   return { ok: false, error };
+}
+
+function parseHealthOptions(raw: Record<string, unknown>) {
+  const value = normalizeHealthCheckOptions(raw);
+  for (const field of Object.keys(EMPTY_HEALTH_CHECK) as (keyof typeof EMPTY_HEALTH_CHECK)[]) {
+    if (raw[field] !== undefined && value[field] === undefined) return invalid(`${field} 无效`);
+  }
+  return { ok: true as const, value };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -353,6 +365,10 @@ function parseCustomProxyGroups(value: unknown): { ok: true; value: CustomProxyG
     if (item.includeInGroupMembers !== undefined && typeof item.includeInGroupMembers !== "boolean") {
       return invalid("customProxyGroups.includeInGroupMembers 必须是布尔值");
     }
+    if (isRecord(item.advanced)) {
+      const health = parseHealthOptions(item.advanced);
+      if (!health.ok) return health;
+    }
     const description = typeof item.description === "string" ? item.description.trim() : "";
     out.push({
       id: id.value,
@@ -383,6 +399,10 @@ function parseProxyGroupAdvanced(
   for (const [moduleId, rawConfig] of Object.entries(value)) {
     const id = moduleId.trim();
     if (!BUILTIN_MODULE_IDS.has(id)) return invalid("proxyGroupAdvanced 包含未知代理组");
+    if (isRecord(rawConfig)) {
+      const health = parseHealthOptions(rawConfig);
+      if (!health.ok) return health;
+    }
     out[id] = normalizeProxyGroupAdvancedConfig(rawConfig);
   }
   return { ok: true, value: out };
@@ -445,8 +465,8 @@ function parseDialerProxyGroups(value: unknown): { ok: true; value: DialerProxyG
     if (!relayNodes.ok) return relayNodes;
     const targetNodes = parseStringArray(item.targetNodes, "dialerProxyGroups.targetNodes");
     if (!targetNodes.ok) return targetNodes;
-    const groupTestUrl = item.testUrl === undefined ? undefined : parseHttpUrlString(item.testUrl, "dialerProxyGroups.testUrl");
-    if (groupTestUrl && !groupTestUrl.ok) return groupTestUrl;
+    const health = parseHealthOptions(item);
+    if (!health.ok) return health;
     const enabled = parseOptionalBoolean(item.enabled, "dialerProxyGroups.enabled");
     if (!enabled.ok) return enabled;
     out.push({
@@ -458,7 +478,7 @@ function parseDialerProxyGroups(value: unknown): { ok: true; value: DialerProxyG
         : {}),
       relayNodes: relayNodes.value,
       targetNodes: targetNodes.value,
-      ...(groupTestUrl?.ok ? { testUrl: groupTestUrl.value } : {}),
+      ...health.value,
       ...(enabled.value !== undefined ? { enabled: enabled.value } : {}),
     });
   }

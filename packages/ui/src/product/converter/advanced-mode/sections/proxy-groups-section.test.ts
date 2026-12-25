@@ -4,13 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   store: {} as Record<string, unknown>,
-  headerProps: undefined as Record<string, unknown> | undefined,
 }));
 
-vi.mock("lucide-react", () => ({
-  Layers: () => React.createElement("span", null, "layers-icon"),
+vi.mock("@subboost/core/config/defaults", () => ({
+  DEFAULT_SUBBOOST_CONFIG: { testUrl: "https://test.example/204", testInterval: 300 },
 }));
-
 vi.mock("@subboost/core/generator/proxy-groups", () => ({
   PROXY_GROUP_MODULES: [
     { id: "select" },
@@ -27,13 +25,6 @@ vi.mock("@subboost/ui/store/config-store", () => ({
   useConfigStore: () => mocks.store,
 }));
 
-vi.mock("../section-header", () => ({
-  SectionHeader: (props: any) => {
-    mocks.headerProps = props;
-    return React.createElement("button", { onClick: props.onToggle }, props.title, props.badge);
-  },
-}));
-
 vi.mock("./proxy-groups-categories", () => ({
   ProxyGroupsCategories: () => React.createElement("div", null, "categories-content"),
 }));
@@ -45,39 +36,17 @@ describe("ProxyGroupsSection", () => {
     mocks.store = {
       enabledProxyGroups: ["select", "auto", "cn"],
       hiddenProxyGroups: ["cn"],
+      customProxyGroups: [{ name: "Regional" }],
     };
-    mocks.headerProps = undefined;
   });
 
-  it("renders enabled/visible group counts and expanded content", () => {
-    const onToggle = vi.fn();
-    const html = renderToStaticMarkup(
-      React.createElement(ProxyGroupsSection, {
-        isExpanded: true,
-        onToggle,
-      }),
-    );
+  it("renders enabled/visible group counts and categories", () => {
+    const html = renderToStaticMarkup(React.createElement(ProxyGroupsSection));
 
     expect(html).toContain("分流代理组");
-    expect(html).toContain("2/2");
+    expect(html).toContain("全局健康检查");
+    expect(html).toContain("预设 2/2 · 自定义 1");
+    expect(html).toContain('aria-label="搜索代理组"');
     expect(html).toContain("categories-content");
-    expect(mocks.headerProps).toMatchObject({
-      isExpanded: true,
-      title: "分流代理组",
-    });
-    (mocks.headerProps?.onToggle as () => void)();
-    expect(onToggle).toHaveBeenCalledTimes(1);
-  });
-
-  it("omits categories while collapsed", () => {
-    const html = renderToStaticMarkup(
-      React.createElement(ProxyGroupsSection, {
-        isExpanded: false,
-        onToggle: vi.fn(),
-      }),
-    );
-
-    expect(html).not.toContain("categories-content");
-    expect(mocks.headerProps).toMatchObject({ isExpanded: false });
   });
 });

@@ -41,6 +41,8 @@
 
 ## 开发说明
 
+编辑器相关开发请参阅[开发与验证指南](./docs/editor-development.md)和[功能进度与计划](./docs/editor-roadmap.md)。
+
 开发者可以从源码启动本地开发环境：
 
 ```bash

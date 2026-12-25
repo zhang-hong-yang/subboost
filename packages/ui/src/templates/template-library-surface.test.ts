@@ -234,6 +234,11 @@ describe("TemplateLibrarySurface", () => {
       allowLan: false,
       testUrl: "https://example.com",
       testInterval: 300,
+      testTimeout: 3500,
+      testLazy: false,
+      proxyGroupAdvanced: {
+        auto: { groupType: "url-test", testTolerance: 0, sourceIds: ["local-source"], includeRegex: "local-name" },
+      },
       ruleProviderBaseUrl: "",
       cnIpNoResolve: false,
       experimentalCnUseCnRuleSet: false,
@@ -354,6 +359,9 @@ describe("TemplateLibrarySurface", () => {
           schema: "subboost-template-config/v1",
           template: "minimal",
           mixedPort: 7890,
+          testTimeout: 3500,
+          testLazy: false,
+          proxyGroupAdvanced: { auto: { groupType: "url-test", testTolerance: 0 } },
         }),
       })
     );

@@ -1,10 +1,9 @@
-import { X, AlertCircle, Check, Loader2, Maximize2, ChevronUp, ChevronDown } from "lucide-react";
+import { X, AlertCircle, Check, Loader2, ChevronUp, ChevronDown } from "lucide-react";
 import { IconButton } from "@subboost/ui/components/ui/icon-button";
-import { Textarea } from "@subboost/ui/components/ui/textarea";
+import { ExpandSourceButton, SourceInput } from "@subboost/ui/product/converter/source-input";
 import { readFormNodes } from "@subboost/core/subscription/form-node-source";
 import { FormNodeSourceList } from "@subboost/ui/product/converter/form-node-source-list";
 import { getSourceTypeLabel } from "@subboost/ui/product/converter/source-type-info";
-import { Input } from "@subboost/ui/components/ui/input";
 import { Badge } from "@subboost/ui/components/ui/badge";
 import { cn } from "@subboost/ui/lib/utils";
 import { SubscriptionImportErrorBadge } from "@subboost/ui/product/converter/subscription-import-error";
@@ -93,14 +92,7 @@ export function SourcesSection() {
                   </div>
                   {!formNodes && (
                     <>
-                      <IconButton
-                        label="高级编辑"
-                        variant="ghost"
-                        onClick={() => setExpandedSourceId(source.id)}
-                        className="h-6 w-6 rounded p-1 text-fg-30 hover:bg-ink/5 hover:text-fg-60"
-                      >
-                        <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      </IconButton>
+                      <ExpandSourceButton source={source} onOpen={setExpandedSourceId} />
                       <IconButton
                         label={source.parsing ? "导入中" : source.parsed ? "重新导入" : "导入此源"}
                         variant="ghost"
@@ -146,22 +138,12 @@ export function SourcesSection() {
                   onChange={(content) => updateFormSource(source.id, content)}
                   tailscaleStateDirs={getTailscaleStateDirs(source.id)}
                 />
-              ) : source.type === "url" ? (
-                <Input
-                  value={source.content}
-                  onChange={(e) => updateSource(source.id, e.target.value)}
-                  placeholder={typeInfo.placeholder}
-                  className="text-xs h-9"
-                />
               ) : (
-                <Textarea
-                  value={source.content}
-                  onChange={(e) => updateSource(source.id, e.target.value)}
+                <SourceInput
+                  source={source}
+                  label={sourceDisplayLabel}
                   placeholder={typeInfo.placeholder}
-                  className={cn(
-                    "text-xs resize-none",
-                    sources.length === 1 ? "flex-1 min-h-[100px]" : "min-h-[140px] md:min-h-[180px] xl:min-h-[80px]"
-                  )}
+                  onUpdate={updateSource}
                 />
               )}
             </div>

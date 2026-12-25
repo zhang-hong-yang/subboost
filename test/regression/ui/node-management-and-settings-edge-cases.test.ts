@@ -47,7 +47,9 @@ vi.mock("react", async (importOriginal) => {
   };
 });
 
-vi.mock("lucide-react", () => ({ List: () => null, Search: () => null }));
+vi.mock("lucide-react", () => ({
+  List: () => null, Search: () => null, ChevronDown: () => null, ChevronUp: () => null, Check: () => null,
+}));
 vi.mock("@subboost/ui/components/ui/badge", () => ({ Badge: () => null }));
 vi.mock("@subboost/ui/components/ui/button", () => ({
   Button: (props: any) => {
@@ -147,7 +149,7 @@ function resetState(overrides: Record<number, unknown> = {}, runEffects = false)
 function renderNodeSection(overrides: Record<number, unknown> = {}, runEffects = false) {
   resetState(overrides, runEffects);
   try {
-    renderToStaticMarkup(React.createElement(NodeManagementSection, { isExpanded: true, onToggle: vi.fn() }));
+    renderToStaticMarkup(React.createElement(NodeManagementSection));
     return { setters: stateMock.setters };
   } finally {
     stateMock.enabled = false;
@@ -267,6 +269,7 @@ describe("UI component coverage: group advanced settings dialog", () => {
     const result = renderAdvancedDialog({}, {
       groupType: "load-balance",
       strategy: "round-robin",
+      healthOptions: { testInterval: 120, testTimeout: 1800, testLazy: false },
       listenerBinding,
     }, true);
 
@@ -275,6 +278,9 @@ describe("UI component coverage: group advanced settings dialog", () => {
     expect(result.setters[2]).toHaveBeenCalledWith(true);
     expect(result.setters[3]).toHaveBeenCalledWith("9010");
     expect(result.setters[4]).toHaveBeenCalledWith(true);
+    expect(result.setters[5]).toHaveBeenCalledWith(expect.objectContaining({
+      testInterval: "120", testTimeout: "1800", testLazy: "false",
+    }));
   });
 
   it("uses default drafts without a binding and ignores a missing type-menu strategy", () => {

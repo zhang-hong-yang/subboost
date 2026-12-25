@@ -14,6 +14,8 @@ import {
   Zap,
 } from "lucide-react";
 import type { ProxyGroupGroupType } from "@subboost/core/types/config";
+import { splitLeadingEmoji } from "@subboost/core/proxy-group-name";
+import { GroupRuleList } from "../../converter/group-order-list";
 import { cn } from "@subboost/ui/lib/utils";
 
 export type VisualDisplayGroup = {
@@ -23,7 +25,7 @@ export type VisualDisplayGroup = {
   groupType: string;
   strategy?: string;
   category: string;
-  rules: Array<{ id: string; name: string; behavior: string }>;
+  rules: Array<{ id: string; name: string; behavior: string; order?: number; text?: string; noResolve?: boolean }>;
   dialer?: {
     relayNodes: string[];
     targetNodes: string[];
@@ -37,7 +39,7 @@ type DragOverGroup = {
 } | null;
 
 function getDisplayName(name: string) {
-  return name.replace(/^\S+\s+/, "");
+  return splitLeadingEmoji(name).label;
 }
 
 function formatDefaultProxy(proxyName: string) {
@@ -125,6 +127,7 @@ function getGroupColor(category: string) {
 }
 
 export function ProxyGroupsPreview({
+  groupsOnly,
   displayGroups,
   expandedGroups,
   draggingGroupId,
@@ -136,6 +139,7 @@ export function ProxyGroupsPreview({
   onSetDragOverGroup,
   onSetProxyGroupOrder,
 }: {
+  groupsOnly?: boolean;
   displayGroups: VisualDisplayGroup[];
   expandedGroups: Set<string>;
   draggingGroupId: string | null;
@@ -154,8 +158,14 @@ export function ProxyGroupsPreview({
   };
 
   return (
-    <div className="space-y-1.5">
-      {displayGroups.map((group) => {
+    <div className="@container space-y-1.5">
+      {!groupsOnly && (
+        <p className="pb-1 text-xs leading-5 text-fg-60">
+          拖动组名旁的手柄调整代理组顺序，拖动组内规则调整匹配优先级。
+          {displayGroups.some((group) => group.rules.some((rule) => rule.order)) && "组内编号对应 YAML 的全局规则顺序。"}
+        </p>
+      )}
+      {displayGroups.map((group, index) => {
         const isExpanded = expandedGroups.has(group.id);
         const hasRules = group.rules.length > 0;
         const isDialerGroup = group.category === "dialer";
@@ -165,6 +175,7 @@ export function ProxyGroupsPreview({
         const dragOverPosition = isDragOver ? dragOverGroup?.position : null;
         const relayNodes = group.dialer?.relayNodes || [];
         const targetNodes = group.dialer?.targetNodes || [];
+        const defaultLabel = getDefaultLabelForGroup(group.name);
 
         return (
           <div
@@ -193,7 +204,7 @@ export function ProxyGroupsPreview({
                 const activeId = (
                   draggingGroupId || e.dataTransfer.getData("text/plain")
                 ).trim();
-                if (!activeId || activeId === group.id) return;
+                if (!activeId || activeId === group.id || !displayGroups.some((item) => item.id === activeId)) return;
                 e.preventDefault();
                 e.dataTransfer.dropEffect = "move";
                 const rect = (
@@ -214,7 +225,7 @@ export function ProxyGroupsPreview({
                 const activeId = (
                   draggingGroupId || e.dataTransfer.getData("text/plain")
                 ).trim();
-                if (!activeId || activeId === group.id) return;
+                if (!activeId || activeId === group.id || !displayGroups.some((item) => item.id === activeId)) return;
                 e.preventDefault();
                 const rect = (
                   e.currentTarget as HTMLElement
@@ -300,7 +311,7 @@ export function ProxyGroupsPreview({
                   onSetProxyGroupOrder(nextOrder);
                 }}
                 className={cn(
-                  "ml-2 flex h-6 w-6 flex-none items-center justify-center text-fg-40 hover:text-fg-70 disabled:opacity-30",
+                  "flex h-9 w-7 flex-none flex-col items-center justify-center gap-0.5 text-fg-55 hover:text-fg-85 disabled:opacity-30",
                   canReorderGroups
                     ? "cursor-grab active:cursor-grabbing"
                     : "cursor-default opacity-30",
@@ -316,6 +327,7 @@ export function ProxyGroupsPreview({
                     />
                   ))}
                 </span>
+                <span className="font-mono text-[11px] tabular-nums">{index + 1}</span>
               </button>
 
               <button
@@ -323,7 +335,7 @@ export function ProxyGroupsPreview({
                 onClick={() => onToggleExpand(group.id)}
                 disabled={!hasRules}
                 aria-expanded={hasRules ? isExpanded : undefined}
-                className="flex min-w-0 flex-1 items-center gap-2 py-2 pr-2 text-left disabled:cursor-default"
+                className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 py-1 pr-2 text-left disabled:cursor-default @md:flex-nowrap @md:py-2"
               >
 
               {hasRules ? (
@@ -338,7 +350,7 @@ export function ProxyGroupsPreview({
 
               <span className="text-sm">{group.emoji}</span>
               <span className="text-xs font-medium flex-1 min-w-0 flex flex-wrap items-center gap-x-2">
-                <span className="truncate">{getDisplayName(group.name)}</span>
+                <span className="truncate" title={group.name}>{getDisplayName(group.name)}</span>
                 {isDialerGroup && (
                   <span className="text-[10px] text-warning-detail-fg">
                     中转节点: {relayNodes.length} · 落地节点:{" "}
@@ -347,7 +359,7 @@ export function ProxyGroupsPreview({
                 )}
               </span>
 
-              <div className="flex items-center gap-1.5">
+              <span className="flex min-w-0 basis-full items-center gap-1.5 whitespace-nowrap pl-5 @md:max-w-[55%] @md:basis-auto @md:pl-0">
                 {getGroupIcon(group.groupType)}
                 <span className="text-[10px] text-fg-60">
                   {getGroupTypeLabel(group.groupType)}
@@ -357,12 +369,12 @@ export function ProxyGroupsPreview({
                     策略：{getStrategyLabel(group.strategy)}
                   </span>
                 )}
-                {getDefaultLabelForGroup(group.name) && (
-                  <span className="text-[10px] text-fg-50">
-                    默认：{getDefaultLabelForGroup(group.name)}
+                {defaultLabel && (
+                  <span className="truncate text-[10px] text-fg-50" title={defaultLabel}>
+                    默认：{defaultLabel}
                   </span>
                 )}
-              </div>
+              </span>
               </button>
             </div>
 
@@ -407,25 +419,34 @@ export function ProxyGroupsPreview({
 
             {isExpanded && hasRules && (
               <div className="border-t border-ink/10 p-2 space-y-1">
-                {group.rules.map((rule) => (
-                  <div
-                    key={rule.id}
-                    className="flex items-center gap-2 text-[10px] text-fg-60 pl-5"
-                  >
+                <GroupRuleList target={group.name} preview>
+                  {group.rules.map((rule, index) => (
                     <div
-                      className={cn(
-                        "w-1.5 h-1.5 rounded-full",
-                        rule.behavior === "domain"
-                          ? "bg-blue-400"
-                          : "bg-orange-400",
+                      key={rule.order ? `order:${rule.order}` : `${rule.id}:${index}`}
+                      className="flex items-center gap-2 pl-2 text-xs text-fg-70"
+                      title={rule.text ?? rule.id}
+                    >
+                      {rule.order && (
+                        <span className="min-w-9 shrink-0 text-right font-mono text-[11px] tabular-nums text-fg-60">
+                          #{rule.order}
+                        </span>
                       )}
-                    />
-                    <span className="flex-1">{rule.name}</span>
-                    <span className="px-1 py-0.5 rounded bg-ink/5">
-                      {rule.behavior}
-                    </span>
-                  </div>
-                ))}
+                      <div
+                        className={cn(
+                          "w-1.5 h-1.5 shrink-0 rounded-full",
+                          rule.behavior === "domain"
+                            ? "bg-blue-400"
+                            : "bg-orange-400",
+                        )}
+                      />
+                      <span className="min-w-0 flex-1 break-all">{rule.name}</span>
+                      {rule.noResolve && <span className="text-[10px] text-fg-60">no-resolve</span>}
+                      <span className="shrink-0 rounded bg-ink/5 px-1 py-0.5 text-[10px]">
+                        {rule.behavior}
+                      </span>
+                    </div>
+                  ))}
+                </GroupRuleList>
               </div>
             )}
           </div>

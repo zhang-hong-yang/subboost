@@ -53,22 +53,13 @@ describe("DnsSection", () => {
     };
   });
 
-  it("renders only the header when collapsed", () => {
-    const html = renderToStaticMarkup(
-      React.createElement(DnsSection, { isExpanded: false, onToggle: vi.fn() })
-    );
-
-    expect(html).toContain("基础和DNS配置");
-    expect(captures.headers[0]).toMatchObject({ isExpanded: false });
-    expect(captures.textareas).toHaveLength(0);
-  });
-
-  it("renders editable DNS YAML and errors when expanded", () => {
+  it("renders editable DNS YAML and errors", () => {
     captures.store.generatedYamlError = "dns failed";
     const html = renderToStaticMarkup(
-      React.createElement(DnsSection, { isExpanded: true, onToggle: vi.fn() })
+      React.createElement(DnsSection)
     );
 
+    expect(html).toContain("基础与 DNS 配置");
     expect(html).toContain("YAML");
     expect(html).toContain("dns failed");
     expect(captures.textareas[0]).toMatchObject({

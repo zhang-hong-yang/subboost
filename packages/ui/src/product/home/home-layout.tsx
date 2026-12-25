@@ -19,7 +19,8 @@ import { QuickMode } from "@subboost/ui/product/converter/quick-mode";
 import { AdvancedMode } from "@subboost/ui/product/converter/advanced-mode";
 import { UnsavedPrompt } from "@subboost/ui/product/home/unsaved-prompt";
 import { VisualGraph } from "@subboost/ui/product/preview/visual-graph";
-import { YamlHighlight } from "@subboost/ui/product/preview/diff-highlight";
+import { RulePriorityPreview } from "@subboost/ui/product/preview/rule-priority-preview";
+import { YamlHighlight, type YamlRuleFocus } from "@subboost/ui/product/preview/diff-highlight";
 import { SubscriptionLinkDialog } from "@subboost/ui/product/home/subscription-link-dialog";
 import { artisticTabsIconClassName, artisticTabsListClassName, artisticTabsTriggerClassName } from "@subboost/ui/components/ui/artistic-nav";
 import { useProductInteractionAdapter, type ProductMode } from "@subboost/ui/product/interactions";
@@ -91,6 +92,12 @@ type Props = {
 const DESKTOP_PANEL_MIN_HEIGHT_CLASS = "lg:min-h-[39rem]";
 const DESKTOP_PANEL_CONTENT_MIN_HEIGHT_CLASS = "lg:min-h-[30rem]";
 
+type PreviewState = {
+  tab: string;
+  section?: "proxy-groups" | "rules";
+  focus?: YamlRuleFocus;
+};
+
 export function HomeLayout({
   showAiColumn,
   user,
@@ -112,9 +119,27 @@ export function HomeLayout({
   onTemplateUploadOpen,
 }: Props) {
   const [configTab, setConfigTab] = React.useState<"quick" | "advanced">(editSubscriptionId ? "advanced" : "quick");
+  const [preview, setPreview] = React.useState<PreviewState>({ tab: "visual" });
   const interactions = useProductInteractionAdapter();
+  const showGroups = preview.section === "proxy-groups";
+  const showRules = preview.section === "rules";
+  const handleSectionChange = (section: string) => {
+    setPreview(({ tab }) => ({
+      tab,
+      section: section === "proxy" ? "proxy-groups" : section === "rules" ? "rules" : undefined,
+    }));
+  };
+
+  const locateRule = (index: number) => {
+    // 生成器将 rules 放在最后，每条规则独占一行。保留原文以便调序后继续定位。
+    const lines = generatedYaml.split("\n");
+    const start = lines.lastIndexOf("rules:");
+    const line = lines[start + 1 + index];
+    if (start >= 0 && line) setPreview({ tab: "yaml", section: "rules", focus: { index, line } });
+  };
 
   React.useEffect(() => {
+    setPreview(({ tab }) => ({ tab }));
     if (!editSubscriptionId) return;
     setConfigTab("advanced");
   }, [editSubscriptionId]);
@@ -122,6 +147,7 @@ export function HomeLayout({
   const handleConfigTabChange = React.useCallback((value: string) => {
     const nextMode: ProductMode = value === "advanced" ? "advanced" : "quick";
     setConfigTab(nextMode);
+    setPreview(({ tab }) => ({ tab }));
     interactions.modeChanged?.({ mode: nextMode });
   }, [interactions]);
 
@@ -169,7 +195,7 @@ export function HomeLayout({
             onValueChange={handleConfigTabChange}
             className={`flex flex-col lg:flex-1 ${DESKTOP_PANEL_MIN_HEIGHT_CLASS}`}
           >
-            <Card className={`w-full flex flex-col overflow-visible lg:flex-1 lg:overflow-hidden ${DESKTOP_PANEL_MIN_HEIGHT_CLASS}`}>
+            <Card className={`w-full flex flex-col overflow-visible lg:flex-1 lg:overflow-hidden lg:overscroll-y-contain ${DESKTOP_PANEL_MIN_HEIGHT_CLASS}`}>
               <CardHeader className="pb-3 flex-shrink-0">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <CardTitle className="text-base lg:text-lg flex items-center gap-2 min-w-0">
@@ -202,18 +228,18 @@ export function HomeLayout({
                   </TabsList>
                 </div>
               </CardHeader>
-              <CardContent className={`pt-0 relative lg:flex-1 lg:overflow-hidden lg:-mx-1 lg:-my-0.5 ${DESKTOP_PANEL_CONTENT_MIN_HEIGHT_CLASS}`}>
+              <CardContent className={`pt-0 relative lg:flex-1 lg:overflow-clip lg:-mx-1 lg:-my-0.5 ${DESKTOP_PANEL_CONTENT_MIN_HEIGHT_CLASS}`}>
                 <TabsContent
                   value="quick"
-                  className="mt-0 flex flex-col data-[state=inactive]:hidden lg:absolute lg:inset-0 lg:overflow-y-auto custom-scrollbar lg:px-1 lg:py-0.5"
+                  className="mt-0 flex flex-col data-[state=inactive]:hidden lg:absolute lg:inset-0 lg:overflow-y-auto lg:overscroll-y-contain custom-scrollbar lg:px-1 lg:py-0.5"
                 >
                   <QuickMode templateUpload={templateUpload} />
                 </TabsContent>
                 <TabsContent
                   value="advanced"
-                  className="mt-0 data-[state=inactive]:hidden lg:absolute lg:inset-0 lg:overflow-y-auto custom-scrollbar lg:px-1 lg:py-0.5"
+                  className="mt-0 data-[state=inactive]:hidden lg:absolute lg:inset-0 lg:px-1 lg:py-0.5"
                 >
-                  <AdvancedMode />
+                  <AdvancedMode key={editSubscriptionId} onLocateRule={locateRule} onSectionChange={handleSectionChange} />
                 </TabsContent>
               </CardContent>
               <CardFooter className="justify-center gap-2 flex-shrink-0 pt-3 flex-row flex-wrap">
@@ -255,13 +281,17 @@ export function HomeLayout({
             showAiColumn ? "lg:col-span-4 xl:col-span-4" : "lg:col-span-6 xl:col-span-6"
           } flex flex-col gap-3 min-h-0 ${DESKTOP_PANEL_MIN_HEIGHT_CLASS}`}
         >
-          <Tabs defaultValue="visual" className={`w-full flex flex-col lg:flex-1 ${DESKTOP_PANEL_MIN_HEIGHT_CLASS}`}>
+          <Tabs
+            value={preview.tab}
+            onValueChange={(tab) => setPreview({ tab, section: preview.section })}
+            className={`w-full flex flex-col lg:flex-1 ${DESKTOP_PANEL_MIN_HEIGHT_CLASS}`}
+          >
             <Card className={`w-full flex flex-col lg:flex-1 ${DESKTOP_PANEL_MIN_HEIGHT_CLASS}`}>
               <CardHeader className="pb-3 flex-shrink-0">
-                <div className="flex items-center justify-between">
-                  <CardTitle className="text-base lg:text-lg flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <CardTitle className="text-base lg:text-lg flex items-center gap-2" aria-live="polite">
                     <Eye className="h-5 w-5 text-indigo-400" />
-                    预览
+                    {showGroups ? "代理组显示顺序" : showRules ? "规则匹配顺序" : "预览"}
                   </CardTitle>
                   <TabsList className="h-8">
                     <TabsTrigger value="yaml" className="text-xs px-3 h-6">
@@ -272,10 +302,21 @@ export function HomeLayout({
                     </TabsTrigger>
                   </TabsList>
                 </div>
+                {preview.section && (
+                  <p className="text-xs leading-5 text-fg-65">
+                    <code className="mr-2 rounded bg-ink/5 px-1.5 py-0.5 text-fg-85">{preview.section}</code>
+                    {showGroups ? (
+                      <>
+                        调整整组的显示顺序不会改变规则优先级。
+                        {preview.tab === "visual" && "展开后，拖动带 # 的规则会改变匹配顺序。"}
+                      </>
+                    ) : "从上往下匹配，首条命中的规则决定流量去向。都未命中时，使用末尾的 MATCH。"}
+                  </p>
+                )}
               </CardHeader>
               <CardContent className={`pt-0 relative lg:flex-1 lg:overflow-hidden ${DESKTOP_PANEL_CONTENT_MIN_HEIGHT_CLASS}`}>
                 <TabsContent value="yaml" className="mt-0 data-[state=inactive]:hidden lg:absolute lg:inset-0">
-                  <div className="h-[clamp(420px,70vh,820px)] lg:h-full rounded-xl bg-code-panel border border-code-panel-border overflow-auto custom-scrollbar">
+                  <div className="h-[clamp(420px,70vh,820px)] lg:h-full rounded-xl bg-code-panel border border-code-panel-border overflow-auto overscroll-contain custom-scrollbar">
                     {/* 代码面板在浅色主题下也保持深色，内部按深色变量取色 */}
                     <div data-theme="dark" className="contents">
                     {generatedYamlError ? (
@@ -291,7 +332,7 @@ export function HomeLayout({
                         </div>
                       </div>
                     ) : generatedYaml ? (
-                      <YamlHighlight content={generatedYaml} className="h-full" />
+                      <YamlHighlight content={generatedYaml} className="h-full" focusRule={preview.focus} focusSection={preview.section} />
                     ) : (
                       <pre className="p-4 font-mono text-xs text-fg-60 whitespace-pre">
                         {`# 请先添加订阅或节点
@@ -318,7 +359,10 @@ export function HomeLayout({
                 </TabsContent>
                 <TabsContent value="visual" className="mt-0 data-[state=inactive]:hidden lg:absolute lg:inset-0">
                   <div className="h-[clamp(420px,70vh,820px)] lg:h-full rounded-xl bg-ink/5 border border-ink/10 overflow-hidden">
-                    <VisualGraph />
+                    <div hidden={showRules} className="h-full">
+                      <VisualGraph key={preview.section ? "order" : "overview"} groupsOnly={Boolean(preview.section)} />
+                    </div>
+                    {showRules && <RulePriorityPreview />}
                   </div>
                 </TabsContent>
               </CardContent>

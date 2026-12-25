@@ -1,6 +1,7 @@
 import { withCurrentAdmin } from "@local/lib/api-auth";
 import { apiError, json, jsonBodyError, LOCAL_JSON_BODY_LIMITS, readJsonBody } from "@local/lib/http";
 import { importSourceUrlDirect } from "@local/lib/source-import";
+import { MANUAL_IMPORT_TIMEOUT_MS } from "@local/lib/source-import-limits";
 import { buildSourceImportParseResult } from "@subboost/server-core/subscription";
 
 function getStringField(body: unknown, key: string): string {
@@ -18,11 +19,12 @@ export async function POST(request: Request) {
       return apiError("Invalid JSON body.", "BAD_REQUEST", 400);
     }
 
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(MANUAL_IMPORT_TIMEOUT_MS)]);
     const result = await importSourceUrlDirect({
       url: getStringField(body, "url"),
       userinfoUrl: getStringField(body, "userinfoUrl") || undefined,
       userinfoUserAgent: getStringField(body, "userinfoUserAgent") || undefined,
-    });
+    }, signal);
 
     if (!result.ok) {
       return json(

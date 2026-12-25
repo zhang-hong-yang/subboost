@@ -1,13 +1,12 @@
 "use client";
 
-import { AlertCircle, Check, Loader2, Maximize2, Server, X, ChevronUp, ChevronDown } from "lucide-react";
+import { AlertCircle, Check, Loader2, Server, X, ChevronUp, ChevronDown } from "lucide-react";
 import { Badge } from "@subboost/ui/components/ui/badge";
 import { IconButton } from "@subboost/ui/components/ui/icon-button";
 import { readFormNodes } from "@subboost/core/subscription/form-node-source";
 import { FormNodeSourceList } from "@subboost/ui/product/converter/form-node-source-list";
 import { getSourceTypeLabel } from "@subboost/ui/product/converter/source-type-info";
-import { Input } from "@subboost/ui/components/ui/input";
-import { Textarea } from "@subboost/ui/components/ui/textarea";
+import { ExpandSourceButton, SourceInput } from "@subboost/ui/product/converter/source-input";
 import { cn } from "@subboost/ui/lib/utils";
 import { buildSourceDisplayLabel } from "@subboost/ui/product/converter/source-display-label";
 import { AddSourceMenu, SourceStatusPopover, SourceTypeChoices } from "@subboost/ui/product/converter/source-controls";
@@ -17,13 +16,7 @@ import { SectionHeader } from "../section-header";
 import { SubscriptionImportErrorBadge } from "@subboost/ui/product/converter/subscription-import-error";
 import { InputSourceEditorDialog } from "./input-source-editor-dialog";
 
-export function InputSection({
-  isExpanded,
-  onToggle,
-}: {
-  isExpanded: boolean;
-  onToggle: () => void;
-}) {
+export function InputSection() {
   const {
     addSource,
     closeExpandedSourceEditor,
@@ -47,23 +40,21 @@ export function InputSection({
   const sourceCount = sources.length;
 
   return (
-    <div>
-      <SectionHeader
-        icon={Server}
-        title="节点导入"
-        isExpanded={isExpanded}
-        onToggle={onToggle}
-        badge={
-          sourceCount > 0 && (
-            <Badge variant="outline" className="ml-auto border-blue-500/50 bg-blue-500/10 text-blue-300">
-              {sourceCount} 个导入源
-            </Badge>
-          )
-        }
-      />
+    <>
+      <section>
+        <SectionHeader
+          icon={Server}
+          title="节点导入"
+          badge={
+            sourceCount > 0 && (
+              <Badge variant="outline" className="ml-auto border-blue-500/50 bg-blue-500/10 text-blue-300">
+                {sourceCount} 个导入源
+              </Badge>
+            )
+          }
+        />
 
-      {isExpanded && (
-        <div className="mt-2 space-y-2 pl-6">
+        <div className="mt-2 space-y-2">
           {sources.map((source, index) => {
             const typeInfo = sourceTypeInfo[source.type];
             const formNodes = source.formNodeSource ? readFormNodes(source.content) : null;
@@ -116,14 +107,7 @@ export function InputSection({
                     </div>
                     {!formNodes && (
                       <>
-                        <IconButton
-                          label="高级编辑"
-                          variant="ghost"
-                          onClick={() => setExpandedSourceId(source.id)}
-                          className="h-6 w-6 rounded p-1 text-fg-30 hover:bg-ink/5 hover:text-fg-50"
-                        >
-                          <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        </IconButton>
+                        <ExpandSourceButton source={source} onOpen={setExpandedSourceId} />
                         <IconButton
                           label={source.parsing ? "导入中" : source.parsed ? "重新导入" : "导入此源"}
                           variant="ghost"
@@ -168,19 +152,12 @@ export function InputSection({
                     tailscaleStateDirs={getTailscaleStateDirs(source.id)}
                     compact
                   />
-                ) : source.type === "url" ? (
-                  <Input
-                    value={source.content}
-                    onChange={(e) => updateSource(source.id, e.target.value)}
-                    placeholder={typeInfo.placeholder}
-                    className="text-xs h-8"
-                  />
                 ) : (
-                  <Textarea
-                    value={source.content}
-                    onChange={(e) => updateSource(source.id, e.target.value)}
+                  <SourceInput
+                    source={source}
+                    label={sourceDisplayLabel}
                     placeholder={typeInfo.placeholder}
-                    className="text-xs resize-none min-h-[60px]"
+                    onUpdate={updateSource}
                   />
                 )}
               </div>
@@ -194,7 +171,7 @@ export function InputSection({
           )}
           <AddSourceMenu open={showAddMenu} onOpenChange={setShowAddMenu} onAdd={addSource} compact />
         </div>
-      )}
+      </section>
 
       <InputSourceEditorDialog
         source={expandedSource}
@@ -203,6 +180,6 @@ export function InputSection({
         onUpdateContent={updateSource}
         onUpdateMeta={updateSourceMeta}
       />
-    </div>
+    </>
   );
 }

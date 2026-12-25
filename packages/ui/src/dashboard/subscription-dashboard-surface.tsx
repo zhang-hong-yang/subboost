@@ -8,6 +8,7 @@ import {
   Check,
   Clock,
   Copy,
+  CopyPlus,
   Download,
   ExternalLink,
   FileCode,
@@ -121,6 +122,7 @@ export function SubscriptionDashboardSurface({ adapter }: Props) {
   const [resettingLink, setResettingLink] = React.useState(false);
   const resetLinkPending = React.useRef(false);
   const [duplicating, setDuplicating] = React.useState(false);
+  const duplicatePending = React.useRef(false);
 
   React.useEffect(() => {
     void fetchUser();
@@ -338,17 +340,19 @@ export function SubscriptionDashboardSurface({ adapter }: Props) {
     }
   };
 
-  const duplicateSubscription = async () => {
-    if (!settingsSub) return;
+  const duplicateSubscription = async (source = settingsSub) => {
+    if (!source || duplicatePending.current) return;
+    duplicatePending.current = true;
     setDuplicating(true);
     try {
-      const subscription = await adapter.duplicateSubscription(settingsSub.id);
+      const subscription = await adapter.duplicateSubscription(source.id);
       setSubscriptions((items) => [subscription, ...items]);
-      setSettingsOpen(false);
-      toast({ title: "订阅已复制" });
+      if (settingsSub === source) setSettingsOpen(false);
+      toast({ title: "订阅已复制", description: subscription.name });
     } catch (error) {
       toast({ title: error instanceof Error ? error.message : "复制失败", variant: "destructive" });
     } finally {
+      duplicatePending.current = false;
       setDuplicating(false);
     }
   };
@@ -416,6 +420,8 @@ export function SubscriptionDashboardSurface({ adapter }: Props) {
                   refreshingId={refreshingId}
                   editHref={editSubscriptionHref(sub)}
                   onCopy={copyToClipboard}
+                  onDuplicate={duplicateSubscription}
+                  duplicating={duplicating}
                   onDelete={deleteSubscription}
                   onDownload={downloadSubscription}
                   onRefresh={refreshSubscription}
@@ -442,7 +448,7 @@ export function SubscriptionDashboardSurface({ adapter }: Props) {
         savingSettings={savingSettings}
         onSave={saveSubscriptionSettings}
         onResetLink={adapter.resetSubscriptionLink ? resetSubscriptionLink : undefined}
-        onDuplicate={duplicateSubscription}
+        onDuplicate={() => duplicateSubscription()}
         resettingLink={resettingLink}
         duplicating={duplicating}
         userIsAdmin={user?.isAdmin === true}
@@ -512,6 +518,8 @@ function SubscriptionRow({
   refreshingId,
   editHref,
   onCopy,
+  onDuplicate,
+  duplicating,
   onDelete,
   onDownload,
   onRefresh,
@@ -521,6 +529,8 @@ function SubscriptionRow({
   copiedId: string | null;
   refreshingId: string | null;
   editHref: string;
+  onDuplicate: (sub: Subscription) => Promise<void>;
+  duplicating: boolean;
   onCopy: (subscriptionUrl: string, id: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   onDownload: (sub: Subscription) => Promise<void>;
@@ -576,6 +586,17 @@ function SubscriptionRow({
             <Pencil className="h-4 w-4" />
             <span className="hidden sm:inline">编辑</span>
           </Link>
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => onDuplicate(sub)}
+          disabled={duplicating}
+          className="gap-1.5"
+          title="创建订阅副本"
+        >
+          <CopyPlus className="h-4 w-4" />
+          创建副本
         </Button>
         <Button
           variant="ghost"

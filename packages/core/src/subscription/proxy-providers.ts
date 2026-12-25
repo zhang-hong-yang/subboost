@@ -1,4 +1,18 @@
 import { tryNormalizeSubscriptionUrlInput } from "@subboost/core/subscription/url-input";
+import type { HealthCheckOptions } from "../types/config";
+
+type ProviderCheckOptions = HealthCheckOptions & { testUrl: string; testInterval: number };
+
+export function buildProviderHealthCheck(opts: ProviderCheckOptions) {
+  return {
+    enable: true,
+    url: opts.testUrl,
+    interval: opts.testInterval,
+    ...(opts.testTimeout !== undefined && { timeout: opts.testTimeout }),
+    ...(opts.testLazy !== undefined && { lazy: opts.testLazy }),
+    ...(opts.testExpectedStatus && { "expected-status": opts.testExpectedStatus }),
+  };
+}
 
 /**
  * 从订阅的结构化配置里提取 proxy-providers（proxy-providers模式）。
@@ -11,7 +25,7 @@ import { tryNormalizeSubscriptionUrlInput } from "@subboost/core/subscription/ur
 
 export function buildProxyProvidersFromConfig(
   config: Record<string, unknown>,
-  opts: { testUrl: string; testInterval: number }
+  opts: ProviderCheckOptions
 ): Record<string, unknown> | undefined {
   const rawSources = Array.isArray(config.sources) ? config.sources : [];
   if (rawSources.length === 0) return undefined;
@@ -50,11 +64,7 @@ export function buildProxyProvidersFromConfig(
       url,
       interval: 3600,
       path: `./proxy_providers/${name}.yaml`,
-      "health-check": {
-        enable: true,
-        url: opts.testUrl,
-        interval: opts.testInterval,
-      },
+      "health-check": buildProviderHealthCheck(opts),
     };
   }
 

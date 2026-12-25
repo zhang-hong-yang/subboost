@@ -222,7 +222,7 @@ const nodesSource = {
   parsing: false,
 };
 
-function renderSection(overrides: Record<number, unknown> = {}, props = { isExpanded: true, onToggle: vi.fn() }) {
+function renderSection(overrides: Record<number, unknown> = {}) {
   stateMock.enabled = true;
   stateMock.callIndex = 0;
   stateMock.overrides = overrides;
@@ -235,7 +235,7 @@ function renderSection(overrides: Record<number, unknown> = {}, props = { isExpa
   mocks.captures.sourceTypeChoices = [];
   mocks.captures.textareas = [];
   try {
-    const html = renderToStaticMarkup(React.createElement(InputSection, props));
+    const html = renderToStaticMarkup(React.createElement(InputSection));
     return { html, setters: stateMock.setters };
   } finally {
     stateMock.enabled = false;
@@ -297,10 +297,18 @@ describe("advanced mode InputSection", () => {
     expect(mocks.store.parseSingleSource).toHaveBeenCalledWith("form");
   });
 
+  it("shows a timer in place of the previous node count during a URL import", () => {
+    mocks.store.sources = [{ ...urlSource, parsing: true }];
+    const { html } = renderSection();
+    expect(html).toContain("正在获取订阅");
+    expect(html).toContain("0 秒");
+    expect(html).not.toContain("1 GB");
+  });
+
   it("renders source summaries, errors, add controls, and the expanded editor", () => {
     renderSection({ 0: true, 1: "s1" });
 
-    expect(mocks.captures.header).toEqual(expect.objectContaining({ title: "节点导入", isExpanded: true }));
+    expect(mocks.captures.header).toEqual(expect.objectContaining({ title: "节点导入" }));
     expect(mocks.captures.errorBadge).toEqual(expect.objectContaining({ errorMessage: "parse failed" }));
     expect(mocks.captures.editor).toEqual(
       expect.objectContaining({
@@ -311,6 +319,17 @@ describe("advanced mode InputSection", () => {
     expect(mocks.captures.inputs.some((props: any) => props.value === "https://example.com/sub")).toBe(true);
     expect(mocks.captures.textareas.some((props: any) => props.value === "ss://node")).toBe(true);
     expect(mocks.captures.addSourceMenus[0]).toEqual(expect.objectContaining({ open: true, compact: true }));
+  });
+
+  it("expands just the selected pasted source from a resizable editor", () => {
+    const { setters } = renderSection();
+    const button = mocks.captures.iconButtons.find((props: any) => props.label === "展开编辑");
+    expect(button["aria-haspopup"]).toBe("dialog");
+    expect(mocks.captures.textareas[0].className).toContain("resize-y");
+    button.onClick();
+    expect(setters[1]).toHaveBeenCalledWith(nodesSource.id);
+    renderSection({ 1: nodesSource.id });
+    expect(mocks.captures.editor.source).toEqual(nodesSource);
   });
 
   it("updates source content and metadata through captured fields", () => {
@@ -593,11 +612,7 @@ describe("advanced mode InputSection", () => {
     expect(mocks.interactions.sourceImported).toHaveBeenCalledWith(expect.objectContaining({ result: "runtimeError" }));
   });
 
-  it("renders collapsed, empty, and anonymous states", () => {
-    renderSection({}, { isExpanded: false, onToggle: vi.fn() });
-    expect(mocks.captures.header).toEqual(expect.objectContaining({ isExpanded: false }));
-    expect(mocks.captures.inputs).toEqual([]);
-
+  it("renders empty and anonymous states", () => {
     mocks.userStore = { user: null };
     mocks.store.nodes = [];
     mocks.store.parseErrors = [];

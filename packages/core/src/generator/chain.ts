@@ -8,8 +8,9 @@
 
 import type { ParsedNode } from "@subboost/core/types/node";
 import type { DialerProxyGroup } from "@subboost/core/types/template-config";
-import { DEFAULT_LOAD_BALANCE_STRATEGY, type ProxyGroupGroupType } from "@subboost/core/types/config";
+import type { HealthCheckOptions, ProxyGroupGroupType } from "@subboost/core/types/config";
 import { DEFAULT_SUBBOOST_CONFIG } from "@subboost/core/config/defaults";
+import { normalizeHealthCheckOptions } from "@subboost/core/config/health-check";
 import { buildTypedProxyGroup, uniqueProxyNames } from "./proxy-group-type";
 
 export interface DialerProxyGroupConfig {
@@ -33,20 +34,22 @@ export function generateDialerProxyGroups(
   groups: DialerProxyGroup[],
   testUrl: string = DEFAULT_SUBBOOST_CONFIG.testUrl,
   testInterval: number = DEFAULT_SUBBOOST_CONFIG.testInterval,
-  proxyProviderNames: string[] = []
+  proxyProviderNames: string[] = [],
+  healthDefaults: Omit<HealthCheckOptions, "testUrl" | "testInterval"> = {}
 ): Array<Record<string, unknown>> {
   const providerUse = proxyProviderNames.length > 0 ? { use: proxyProviderNames } : {};
+  const health = { ...normalizeHealthCheckOptions(healthDefaults), testUrl, testInterval };
   return groups
     .map((group) => ({ group, proxies: resolveDialerGroupProxies(group) }))
     .filter(({ proxies }) => proxies.length > 0)
-    .map((group) => {
+    .map(({ group, proxies }) => {
       return buildTypedProxyGroup({
-        name: group.group.name,
-        groupType: group.group.type,
-        proxies: group.proxies,
-        testUrl: group.group.type === "url-test" ? group.group.testUrl || testUrl : testUrl,
-        testInterval,
-        strategy: group.group.strategy ?? DEFAULT_LOAD_BALANCE_STRATEGY,
+        name: group.name,
+        groupType: group.type,
+        proxies,
+        ...health,
+        ...normalizeHealthCheckOptions(group),
+        strategy: group.strategy,
         extraFields: providerUse,
         urlTestLazy: true,
       });

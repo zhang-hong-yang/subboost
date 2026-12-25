@@ -13,6 +13,9 @@ const stateMock = vi.hoisted(() => {
 });
 
 const mocks = vi.hoisted(() => ({
+  query: "",
+  locate: vi.fn(),
+  setQuery: vi.fn(),
   store: {} as Record<string, any>,
   entries: [] as Array<Record<string, any>>,
   confirmDialog: vi.fn(),
@@ -25,12 +28,18 @@ vi.mock("react", async (importOriginal) => {
     ...actual,
     useCallback: (fn: unknown) => fn,
     useMemo: (factory: () => unknown) => factory(),
-    useState: () => [stateMock.value, stateMock.setter],
+    useState: (initial: unknown) => initial === "" ? [mocks.query, mocks.setQuery] : [stateMock.value, stateMock.setter],
   };
 });
 vi.mock("lucide-react", () => ({
+  GripVertical: () => null,
+  Lock: () => null,
+  LockOpen: () => null,
+  Pencil: () => null,
   ArrowDown: () => null,
   ArrowUp: () => null,
+  Search: () => null,
+  FileCode2: () => null,
   ListOrdered: () => null,
 }));
 vi.mock("@subboost/ui/components/ui/badge", () => ({
@@ -97,12 +106,13 @@ function renderSection(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
   stateMock.setter.mockClear();
-  return RulesManagementSection({ isExpanded: true, onToggle: vi.fn() });
+  return RulesManagementSection({ onLocateRule: mocks.locate });
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   stateMock.value = {};
+  mocks.query = "";
   mocks.entries = [
     {
       key: "module:geo",
@@ -139,13 +149,13 @@ describe("RulesManagementSection", () => {
   it("renders rule counts, generated entries, source labels, and disabled controls", () => {
     const tree = renderSection();
     const text = collectText(tree);
-    const header = collectElements(tree, (element) => element.props.title === "规则管理")[0];
+    const header = collectElements(tree, (element) => element.props.title === "规则优先级")[0];
     const switchElement = collectElements(tree, (element) => Boolean((element.props as any).onCheckedChange))[0];
-    const orderInputs = collectElements(tree, (element) => (element.props as any).title === "最终规则行号（1=最前）");
+    const orderInputs = collectElements(tree, (element) => element.props.inputMode === "numeric");
 
-    expect(header.props.title).toBe("规则管理");
+    expect(header.props.title).toBe("规则优先级");
     expect(collectText(header.props.badge)).toContain("可调 1 / 全部 3");
-    expect(text).toContain("默认只能调整自定义规则顺序。");
+    expect(text).toContain("仅调整自定义规则之间的顺序。");
     expect(text).toContain("系统 GEO");
     expect(text).toContain("自定义规则");
     expect(text).toContain("no-resolve");
@@ -195,7 +205,7 @@ describe("RulesManagementSection", () => {
       expect.objectContaining({ customProxyGroups }),
     );
     expect(collectText(targetBadge)).toBe("🎬 影音分流");
-    expect(targetBadge.props.className).toContain("whitespace-nowrap");
+    expect(targetBadge.props.className).toContain("break-all");
   });
 
   it("renders a readable fallback instead of an empty target badge", () => {
@@ -263,7 +273,7 @@ describe("RulesManagementSection", () => {
       defaultTree,
       (element) =>
         typeof element.props.className === "string" &&
-        element.props.className.includes("border-ink/10 bg-ink/5 px-3 py-1.5"),
+        element.props.className.includes("border-ink/10 bg-ink/5 px-2 py-1.5"),
     )[0];
     const row = collectElements(
       defaultTree,
@@ -284,7 +294,7 @@ describe("RulesManagementSection", () => {
       defaultTree,
       (element) =>
         typeof element.props.className === "string" &&
-        element.props.className.includes("min-w-[8.75rem]"),
+        element.props.className.includes("min-h-8 shrink-0"),
     )[0];
 
     expect(collectText(titleLine)).toContain("203.0.113.0/24");
@@ -297,7 +307,8 @@ describe("RulesManagementSection", () => {
     expect(detail.props.title).toBe("IP-CIDR,203.0.113.0/24,🚀 节点选择");
     expect(entryRow.props.className).toContain("border-ink/10");
     expect(entryRow.props.className).toContain("bg-ink/5");
-    expect(row.props.className).not.toContain("sm:grid");
+    expect(row.props.className).toContain("grid-cols-1");
+    expect(row.props.className).toContain("@sm:grid-cols-");
     expect(orderControls.props.className).toContain("shrink-0");
     expect(modeRows.map((element) => element.props.className)).toEqual([
       expect.not.stringContaining("sm:flex-row"),
@@ -384,7 +395,7 @@ describe("RulesManagementSection", () => {
   it("moves editable rules by buttons, absolute order input, blur, and escape cleanup", () => {
     stateMock.value = { "custom:one": "1" };
     const tree = renderSection({ ruleOrder: ["module:geo", "custom:one"] });
-    const orderInputs = collectElements(tree, (element) => (element.props as any).title === "最终规则行号（1=最前）");
+    const orderInputs = collectElements(tree, (element) => element.props.inputMode === "numeric");
     const upButtons = collectElements(tree, (element) => element.props.label === "上移规则");
     const downButtons = collectElements(tree, (element) => element.props.label === "下移规则");
 
@@ -411,7 +422,7 @@ describe("RulesManagementSection", () => {
 
   it("does not turn legacy custom-only ordering into full ordering after a custom move", () => {
     const tree = renderSection({ ruleOrder: ["custom:one"] });
-    const orderInputs = collectElements(tree, (element) => (element.props as any).title === "最终规则行号（1=最前）");
+    const orderInputs = collectElements(tree, (element) => element.props.inputMode === "numeric");
     const upButtons = collectElements(tree, (element) => element.props.label === "上移规则");
     const downButtons = collectElements(tree, (element) => element.props.label === "下移规则");
 
@@ -427,28 +438,71 @@ describe("RulesManagementSection", () => {
 
   it("uses full non-MATCH ordering for a new empty rule-order state", () => {
     const tree = renderSection({ ruleOrder: [] });
-    const header = collectElements(tree, (element) => element.props.title === "规则管理")[0];
-    expect(collectText(tree)).toContain("已开启全规则排序");
+    const header = collectElements(tree, (element) => element.props.title === "规则优先级")[0];
+    expect(collectText(tree)).toContain("MATCH 固定在最后");
     expect(collectText(header.props.badge)).toContain("可调 2 / 全部 3");
   });
 
-  it("keeps collapsed sections lightweight", () => {
-    mocks.store = {
-      enabledProxyGroups: [],
-      customRules: [],
-      customProxyGroups: [],
-      customRuleSets: [],
-      builtinRuleEdits: {},
-      proxyGroupNameOverrides: {},
-      cnIpNoResolve: false,
-      experimentalCnUseCnRuleSet: false,
+  it.each([" EXAMPLE.com ", "用户规则", "节点选择"])("keeps the global position when filtering by %s", (query) => {
+    mocks.query = query;
+    const tree = renderSection({
       ruleOrder: [],
-      setRuleOrder: vi.fn(),
-    };
-    const tree = RulesManagementSection({ isExpanded: false, onToggle: vi.fn() });
-    const header = collectElements(tree, (element) => element.props.title === "规则管理")[0];
+      generatedYaml: ["proxies: []", "proxy-groups: []", "rules:", ...mocks.entries.map(({ text }) => "  - " + text)].join("\n"),
+    });
+    const inputs = collectElements(tree, (el) => el.props.inputMode === "numeric");
+    expect(inputs.map((el) => el.props.value)).toEqual(["2"]);
+    const locate = collectElements(tree, (el) => el.props.label === "在 YAML 中定位第 2 条规则")[0];
+    expect(locate.props.disabled).toBe(false);
+    locate.props.onClick();
+    expect(mocks.locate).toHaveBeenCalledWith(1);
+    expect(mocks.store.setRuleOrder).not.toHaveBeenCalled();
+    collectElements(tree, (el) => el.props.label === "上移规则")[0].props.onClick();
+    expect(mocks.store.setRuleOrder).toHaveBeenCalledWith(["custom:one", "module:geo"]);
+  });
 
-    expect(header.props.title).toBe("规则管理");
-    expect(collectText(tree)).not.toContain("默认只能调整自定义规则顺序。");
+  it("keeps the active ordering mode locked and moves only unlocked rules via keyboard", async () => {
+    mocks.entries.splice(2, 0, { ...mocks.entries[1], key: "custom:two" });
+    stateMock.value = { "module:geo": "2" };
+    const tree = renderSection({ ruleOrder: [], lockedRuleKeys: ["custom:one"] });
+    const mode = collectElements(tree, (el) => el.props.onCheckedChange)[0];
+    expect(mode.props.disabled).toBe(true);
+    await mode.props.onCheckedChange(false);
+    const input = collectElements(tree, (el) => el.props.inputMode === "numeric")[0];
+    input.props.onKeyDown({ key: "Tab" });
+    input.props.onKeyDown({ key: "Enter" });
+    expect(mocks.store.setRuleOrder).not.toHaveBeenCalled();
+    const handles = collectElements(tree, (el) => el.props.draggable);
+    const preventDefault = vi.fn();
+    handles[0].props.onKeyDown({ key: "Tab", preventDefault });
+    handles[0].props.onKeyDown({ key: "ArrowDown", preventDefault });
+    handles[1].props.onKeyDown({ key: "ArrowUp", preventDefault });
+    expect(preventDefault).toHaveBeenCalledTimes(2);
+    expect(mocks.store.setRuleOrder).toHaveBeenCalledTimes(2);
+    expect(mocks.store.setRuleOrder).toHaveBeenLastCalledWith(["custom:two", "custom:one", "module:geo"]);
+  });
+
+  it("moves past a locked slot without changing its position and keeps MATCH locked", () => {
+    mocks.entries.splice(2, 0, { ...mocks.entries[1], key: "custom:two" });
+    const toggleRuleLock = vi.fn();
+    const tree = renderSection({ ruleOrder: [], lockedRuleKeys: ["custom:one"], toggleRuleLock });
+    const inputs = collectElements(tree, (el) => el.props.inputMode === "numeric");
+    expect(inputs.map((el) => el.props.disabled)).toEqual([false, true, false, true]);
+    collectElements(tree, (el) => el.props.label === "下移规则")[0].props.onClick();
+    expect(mocks.store.setRuleOrder).toHaveBeenCalledWith(["custom:two", "custom:one", "module:geo"]);
+    collectElements(tree, (el) => el.props.label === "解锁第 2 条规则的位置")[0].props.onClick();
+    expect(toggleRuleLock).toHaveBeenCalledWith("custom:one");
+    expect(collectElements(tree, (el) => el.props.label === "MATCH 固定在最后")[0].props.disabled).toBe(true);
+  });
+
+  it("shows global numbers even for locked rows and disables locating absent YAML", () => {
+    const tree = renderSection();
+    const inputs = collectElements(tree, (el) => el.props.inputMode === "numeric");
+    expect(inputs.map((el) => el.props.value)).toEqual(["1", "1", "3"]);
+    expect(inputs[1].props.title).toContain("自定义规则顺序");
+    expect(collectElements(tree, (el) => el.props.label === "在 YAML 中定位第 2 条规则")[0].props.disabled).toBe(true);
+    collectElements(tree, (el) => el.props.placeholder === "搜索规则、来源或目标组")[0].props.onChange({ target: { value: "not-in-the-list" } });
+    expect(mocks.setQuery).toHaveBeenCalledWith("not-in-the-list");
+    mocks.query = "not-in-the-list";
+    expect(collectText(renderSection())).toContain("没有匹配的规则");
   });
 });

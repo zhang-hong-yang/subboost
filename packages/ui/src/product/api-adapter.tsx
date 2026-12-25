@@ -78,7 +78,15 @@ export type CnCandidateRule = {
   parentModuleId?: string;
 };
 
+export type RuleSetPreview = {
+  items: string[];
+  truncated: boolean;
+  format: "mrs" | "text" | "yaml";
+  behavior: "domain" | "ipcidr" | "classical";
+};
+
 export type ProductRulesApi = {
+  previewRuleSet?: (request: { url: string; signal: AbortSignal }) => Promise<RuleSetPreview>;
   detectRuleSet?: (request: { url: string; signal?: AbortSignal }) => Promise<import("@subboost/core/types/config").RuleSetMetadata>;
   getTotalRules?: (signal?: AbortSignal) => Promise<number>;
   searchRules?: (request: RulesSearchRequest) => Promise<RulesSearchResponse>;
@@ -94,6 +102,7 @@ export type ProductApiAdapter = {
 };
 
 export type RulesProductApiOptions = {
+  rulePreviewEndpoint?: string;
   ruleDetectionEndpoint?: string;
   rulesSearchEndpoint?: string;
   cnCandidatesEndpoint?: string;
@@ -106,6 +115,11 @@ export function createRulesProductApi(options: RulesProductApiOptions = {}): Pro
   const fetchImpl: typeof fetch = options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
 
   return {
+    previewRuleSet: async ({ url, signal }) => readJsonResponse(
+      await fetchImpl(options.rulePreviewEndpoint ?? "/api/rules/preview", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }), signal, cache: "no-store",
+      }),
+    ),
     detectRuleSet: async ({ url, signal }) => readJsonResponse(
       await fetchImpl(options.ruleDetectionEndpoint ?? "/api/rules/detect", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }), signal, cache: "no-store",

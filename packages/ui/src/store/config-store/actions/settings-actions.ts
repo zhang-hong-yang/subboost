@@ -1,4 +1,4 @@
-import type { ConfigActions } from "../definitions";
+import { resolveHealthCheckState, type ConfigActions } from "../definitions";
 import { parseNodeNameFilterConfig } from "@subboost/core/subscription/node-name-filter";
 import type { GetState, SetAndGenerateConfig, SetState } from "../store-types";
 
@@ -7,6 +7,7 @@ type SettingsActions = Pick<
   | "setDnsYaml"
   | "setMixedPort"
   | "setAllowLan"
+  | "setHealthCheckOptions"
   | "setTestUrl"
   | "setTestInterval"
   | "setSharedHealthChecks"
@@ -33,6 +34,10 @@ export function createSettingsActions(
 
     setAllowLan: (allow: boolean) => {
       setAndGenerateConfig(() => ({ allowLan: allow }));
+    },
+
+    setHealthCheckOptions: (options) => {
+      setAndGenerateConfig((state) => resolveHealthCheckState(options, state));
     },
 
     setTestUrl: (url: string) => {

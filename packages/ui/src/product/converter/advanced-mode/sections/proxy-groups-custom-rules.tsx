@@ -112,7 +112,10 @@ function toStableRuleTarget(
   return normalized;
 }
 
-export function ProxyGroupsCustomRules() {
+export function ProxyGroupsCustomRules({ editRule, onClose }: {
+  editRule?: CustomRule;
+  onClose?: () => void;
+} = {}) {
   const {
     customRules,
     customRuleSets = [],
@@ -133,9 +136,9 @@ export function ProxyGroupsCustomRules() {
   const [newRuleTarget, setNewRuleTarget] = React.useState("🚀 节点选择");
   const [newRuleNoResolve, setNewRuleNoResolve] = React.useState(false);
   const [batchImportOpen, setBatchImportOpen] = React.useState(false);
-  const [editingRuleId, setEditingRuleId] = React.useState<string | null>(null);
+  const [editingRuleId, setEditingRuleId] = React.useState<string | null>(editRule?.id ?? null);
   const [editingRuleDraft, setEditingRuleDraft] =
-    React.useState<CustomRule | null>(null);
+    React.useState<CustomRule | null>(editRule ?? null);
   const interactions = useProductInteractionAdapter();
   const api = useProductApiAdapter();
   const runRuleSetOperation = useRuleSetOperation(JSON.stringify([newRuleType, newRuleValue, newRuleTarget, newRuleNoResolve, customRuleSets, customProxyGroups]));
@@ -196,7 +199,8 @@ export function ProxyGroupsCustomRules() {
     if (customRules.some((rule) => rule.id === editingRuleId)) return;
     setEditingRuleId(null);
     setEditingRuleDraft(null);
-  }, [customRules, editingRuleId]);
+    onClose?.();
+  }, [customRules, editingRuleId, onClose]);
 
   const handleAddCustomRule = () => {
     const value = newRuleValue.trim();
@@ -269,6 +273,7 @@ export function ProxyGroupsCustomRules() {
   const cancelEditingRule = () => {
     setEditingRuleId(null);
     setEditingRuleDraft(null);
+    onClose?.();
   };
 
   const saveEditingRule = () => {
@@ -290,12 +295,10 @@ export function ProxyGroupsCustomRules() {
     cancelEditingRule();
   };
 
-  return (
-    <div className="min-w-0 space-y-2">
+  const addForm = !editRule && (
+    <>
       <div className={RULE_HEADER_ROW_CLASS}>
-        <span className="text-xs font-medium text-fg-80">
-          方法二：手动添加规则
-        </span>
+        <h4 className="text-xs font-medium text-fg-80">手动添加规则</h4>
         <Button
           type="button"
           variant="secondary"
@@ -307,6 +310,11 @@ export function ProxyGroupsCustomRules() {
           批量导入
         </Button>
       </div>
+      <p className="text-[11px] text-fg-60">
+        {newRuleType === "RULE-SET"
+          ? "粘贴规则集链接并选择代理组，添加后可在「已添加规则集」中管理。"
+          : "填写域名、IP 等匹配条件，或选择「规则集」粘贴链接。"}
+      </p>
 
       <ProxyGroupsCustomRulesBatchDialog
         open={batchImportOpen}
@@ -403,17 +411,22 @@ export function ProxyGroupsCustomRules() {
         <RuleTypeHint type={newRuleType} />
       </div>
 
+    </>
+  );
+
+  return (
+    <div className="min-w-0 space-y-2">
+      {addForm}
       {customRules.length > 0 && (
-        <div className="space-y-1 border-t border-ink/10 pt-2">
-          <div className="flex min-h-5 items-center gap-2">
-            <span className="text-[11px] font-medium text-fg-65">
-              已添加规则
-            </span>
-            <span className="ml-auto text-[10px] text-fg-40">
-              已添加 {customRules.length}
-            </span>
-          </div>
+        <div className={editRule ? "space-y-2" : "space-y-1 border-t border-ink/10 pt-2"}>
+          {!editRule && (
+            <div className="flex min-h-5 items-center gap-2">
+              <span className="text-[11px] font-medium text-fg-65">已添加规则</span>
+              <span className="ml-auto text-[10px] text-fg-40">已添加 {customRules.length}</span>
+            </div>
+          )}
           {customRules.map((rule, index) => {
+            if (editRule && rule.id !== editRule.id) return null;
             const isEditing = editingRuleId === rule.id && editingRuleDraft;
 
             if (isEditing) {

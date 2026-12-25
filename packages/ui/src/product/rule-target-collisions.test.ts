@@ -89,7 +89,7 @@ describe("real routing resolution in library and preview", () => {
     mocks.state.customRules = [{ id: "plain", type: "DOMAIN", value: "local.subboost.test", target: "module:cn" }];
     mocks.state.builtinRuleEdits = { "module:microsoft:onedrive": { target: "Missing" } };
     mocks.state.generatedYaml = computeGeneratedYaml(mocks.state);
-    const manager = renderToStaticMarkup(React.createElement(RulesManagementSection, { isExpanded: true, onToggle: vi.fn() }));
+    const manager = renderToStaticMarkup(React.createElement(RulesManagementSection, { onLocateRule: vi.fn() }));
     expect(manager).toContain("local.subboost.test");
     expect(manager).not.toContain(">Missing<");
     const graph = renderToStaticMarkup(React.createElement(VisualGraph));

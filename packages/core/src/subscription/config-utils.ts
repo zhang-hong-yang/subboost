@@ -21,7 +21,8 @@ import { normalizeCustomRuleValue } from "@subboost/core/rules/custom-rule-value
 import { supportsNoResolve } from "@subboost/core/rules/custom-rule-types";
 import { DEFAULT_SUBBOOST_CONFIG } from "@subboost/core/config/defaults";
 import { normalizeRuleModelFromConfig } from "@subboost/core/rules/rule-model";
-import { normalizeGroupTestUrl, normalizeProxyGroupAdvancedConfig } from "@subboost/core/proxy-group-advanced";
+import { normalizeProxyGroupAdvancedConfig } from "@subboost/core/proxy-group-advanced";
+import { normalizeHealthCheckOptions } from "@subboost/core/config/health-check";
 import { normalizeProxyGroupTargetRef } from "@subboost/core/proxy-group-targets";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -185,7 +186,7 @@ function normalizeDialerProxyGroups(value: unknown): DialerProxyGroup[] {
       ...(type === "load-balance" ? { strategy: strategy ?? DEFAULT_LOAD_BALANCE_STRATEGY } : {}),
       relayNodes,
       targetNodes,
-      ...(normalizeGroupTestUrl(item.testUrl) ? { testUrl: normalizeGroupTestUrl(item.testUrl) } : {}),
+      ...normalizeHealthCheckOptions(item),
       ...(enabled !== undefined ? { enabled } : {}),
     });
   }
@@ -247,16 +248,12 @@ function normalizeProxyGroupOrder(value: unknown): string[] | undefined {
   return list.length > 0 ? list : undefined;
 }
 
-export function getEffectiveTestOptions(config: Record<string, unknown>): { testUrl: string; testInterval: number } {
-  const testUrl =
-    typeof config.testUrl === "string" && config.testUrl.trim().startsWith("http")
-      ? config.testUrl.trim()
-      : DEFAULT_SUBBOOST_CONFIG.testUrl;
-
-  const rawInterval = normalizeNonNegativeInt(config.testInterval);
-  const testInterval = rawInterval === null ? DEFAULT_SUBBOOST_CONFIG.testInterval : rawInterval;
-
-  return { testUrl, testInterval };
+export function getEffectiveTestOptions(config: Record<string, unknown>) {
+  return {
+    testUrl: DEFAULT_SUBBOOST_CONFIG.testUrl,
+    testInterval: DEFAULT_SUBBOOST_CONFIG.testInterval,
+    ...normalizeHealthCheckOptions(config),
+  };
 }
 
 export function buildGenerateOptionsFromConfig(
@@ -267,9 +264,9 @@ export function buildGenerateOptionsFromConfig(
   }
 ): GenerateOptions {
   const config = rawConfig;
-  const { testUrl, testInterval } = getEffectiveTestOptions(config);
+  const health = getEffectiveTestOptions(config);
   const proxyProviders =
-    opts.proxyProviders ?? buildProxyProvidersFromConfig(config, { testUrl, testInterval });
+    opts.proxyProviders ?? buildProxyProvidersFromConfig(config, health);
 
   const template = normalizeTemplate(config.template, "standard");
 
@@ -319,8 +316,7 @@ export function buildGenerateOptionsFromConfig(
     ...(ruleProviderBaseUrl ? { ruleProviderBaseUrl } : {}),
     ...(listenerPorts ? { listenerPorts } : {}),
     ...(autoSelectStrategy ? { autoSelectStrategy } : {}),
-    testUrl,
-    testInterval,
+    ...health,
     sharedHealthChecks: config.sharedHealthChecks === true,
     ...(cnIpNoResolve !== undefined ? { cnIpNoResolve } : {}),
     ...(experimentalCnUseCnRuleSet !== undefined ? { experimentalCnUseCnRuleSet } : {}),

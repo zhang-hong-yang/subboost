@@ -50,6 +50,7 @@ vi.mock("lucide-react", () => ({
   Check: () => null,
   Clock: () => null,
   Copy: () => null,
+  CopyPlus: () => null,
   Download: () => null,
   ExternalLink: () => null,
   FileCode: () => null,
@@ -536,6 +537,14 @@ describe("SubscriptionDashboardSurface", () => {
     );
   });
 
+  it("creates one backup from the row even on a double click", async () => {
+    const adapter = createAdapter();
+    renderSurface(adapter, { 0: [subscription], 1: false });
+    const button = mocks.captures.buttons.find((props: any) => props.title === "创建订阅副本");
+    await Promise.all([button.onClick(), button.onClick()]);
+    expect(adapter.duplicateSubscription).toHaveBeenCalledExactlyOnceWith(subscription.id);
+  });
+
   it("adds the duplicate to the list and closes settings without confirmation", async () => {
     const duplicate = { ...subscription, id: "duplicate", token: "new", name: "Primary 副本" };
     const adapter = createAdapter({ duplicateSubscription: vi.fn(async () => duplicate) });
@@ -547,7 +556,7 @@ describe("SubscriptionDashboardSurface", () => {
     expect(mocks.confirmDialog).not.toHaveBeenCalled();
     expect((stateMock.setters[0] as any).lastValue).toEqual([duplicate, subscription]);
     expect(stateMock.setters[4]).toHaveBeenCalledWith(false);
-    expect(mocks.toast).toHaveBeenCalledWith({ title: "订阅已复制" });
+    expect(mocks.toast).toHaveBeenCalledWith({ title: "订阅已复制", description: duplicate.name });
   });
 
   it("shows the existing quota error and keeps settings open when duplication fails", async () => {

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { GroupRuleList } from "../../group-order-list";
 import { Check, Trash2 } from "lucide-react";
 import { Button } from "@subboost/ui/components/ui/button";
 import { confirmDialog } from "@subboost/ui/components/ui/confirm-dialog";
@@ -40,11 +41,17 @@ import { GroupAdvancedSettingsDialog } from "./group-advanced-settings-dialog";
 import { findGroupListenerBinding } from "./group-listener-settings";
 
 export function ProxyGroupsCustomGroupsPanel({
+  matchingNames,
   advancedMode = false,
   nodeCounts,
+  renderCards = (cards) => cards,
+  showOutput,
 }: {
+  matchingNames?: Set<string>;
   advancedMode?: boolean;
   nodeCounts?: Map<string, number>;
+  renderCards?: (cards: React.ReactElement<{ display: { full: string } }>[]) => React.ReactNode;
+  showOutput?: boolean;
 }) {
   const {
     enabledProxyGroups,
@@ -201,7 +208,7 @@ export function ProxyGroupsCustomGroupsPanel({
   return (
     <div className="space-y-2">
       {/* 新建自定义分组 */}
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5">
+      <div hidden={Boolean(matchingNames)} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5">
         <div className="grid min-w-0 grid-cols-[minmax(5.75rem,1fr)_minmax(0,1.47fr)] gap-1.5">
           <ProxyGroupNameEditor
             value={newCustomGroupDraft}
@@ -251,11 +258,11 @@ export function ProxyGroupsCustomGroupsPanel({
       </div>
 
       {/* 自定义分组列表 */}
-      {customProxyGroups.length === 0 ? (
+      {customProxyGroups.length === 0 && !showOutput ? (
         <div className="text-xs text-fg-40 py-3 text-center">暂无自定义分组</div>
       ) : (
         <div className="space-y-1">
-          {customProxyGroups.map((group) => {
+          {renderCards(customProxyGroups.map((group) => {
             const isExpanded = expandedCustomGroups.has(group.id);
             const isEditing = editingCustomGroupId === group.id;
             const manualRules = listCustomRulesForTarget(customRules, group.name, {
@@ -319,10 +326,10 @@ export function ProxyGroupsCustomGroupsPanel({
 
             const rulesContent =
               totalRules === 0 ? null : (
-                <>
+                <GroupRuleList target={group.name}>
                   {groupRuleSets.map((r) => (
                     <ProxyGroupRuleSetRow
-                      key={`ruleset:${r.id}`}
+                      key={`custom-rule-set:${r.id}`}
                       name={r.name}
                       path={r.path}
                       source="custom"
@@ -359,7 +366,7 @@ export function ProxyGroupsCustomGroupsPanel({
                   ))}
                   {movedBuiltinRules.map(({ sourceModule, rule }) => (
                     <ProxyGroupRuleSetRow
-                      key={`builtin:${sourceModule.id}:${rule.id}`}
+                      key={`module:${sourceModule.id}:${rule.id}`}
                       name={rule.name}
                       path={rule.path}
                       source="preset"
@@ -397,7 +404,7 @@ export function ProxyGroupsCustomGroupsPanel({
                   ))}
                   {manualRules.map((item) => (
                     <ProxyGroupManualRuleRow
-                      key={`manual:${item.rule.id}`}
+                      key={`custom-rule:${item.rule.id}`}
                       item={item}
                       targets={manualRuleTargets}
                       currentTargetName={group.name}
@@ -406,7 +413,7 @@ export function ProxyGroupsCustomGroupsPanel({
                       onRemove={({ index }) => removeCustomRule(index)}
                     />
                   ))}
-                </>
+                </GroupRuleList>
               );
             const cardModule: ProxyGroupModule = {
               id: group.id,
@@ -421,6 +428,7 @@ export function ProxyGroupsCustomGroupsPanel({
             return (
               <ProxyGroupsModuleCard
                 key={group.id}
+                hidden={matchingNames && !matchingNames.has(group.name)}
                 module={cardModule}
                 display={{ full: group.name }}
                 isCore={false}
@@ -525,7 +533,7 @@ export function ProxyGroupsCustomGroupsPanel({
                 )}
               />
             );
-          })}
+          }))}
         </div>
       )}
 
@@ -544,13 +552,15 @@ export function ProxyGroupsCustomGroupsPanel({
             groupName={settingsGroup.name}
             groupType={settingsGroup.groupType}
             strategy={settingsGroup.strategy}
-            testUrl={settingsGroup.advanced?.testUrl}
+            healthOptions={settingsGroup.advanced}
             listenerTarget={target}
             listenerBinding={findGroupListenerBinding(groupListeners, target)}
             conflictState={listenerConflictState}
-            onSave={({ groupType, strategy, listener, testUrl }) => {
+            onSave={({ groupType, strategy, listener, ...health }) => {
               updateCustomProxyGroup(settingsGroup.id, {
-                ...(testUrl !== settingsGroup.advanced?.testUrl ? { advanced: { ...settingsGroup.advanced, testUrl } } : {}),
+                ...(settingsGroup.advanced || Object.values(health).some((value) => value !== undefined)
+                  ? { advanced: { ...settingsGroup.advanced, ...health } }
+                  : {}),
                 groupType: groupType as ProxyGroupGroupType,
                 ...(groupType === "load-balance"
                   ? { strategy: strategy ?? settingsGroup.strategy ?? DEFAULT_LOAD_BALANCE_STRATEGY }

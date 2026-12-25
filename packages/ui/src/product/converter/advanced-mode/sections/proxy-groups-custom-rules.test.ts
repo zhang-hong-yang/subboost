@@ -158,7 +158,7 @@ import {
 
 function renderRules(
   overrides: Record<number, unknown> = {},
-  options: { runEffects?: boolean } = {},
+  options: { runEffects?: boolean } & React.ComponentProps<typeof ProxyGroupsCustomRules> = {},
 ) {
   stateMock.enabled = true;
   stateMock.callIndex = 0;
@@ -175,7 +175,7 @@ function renderRules(
   };
   try {
     const html = renderToStaticMarkup(
-      React.createElement(ProxyGroupsCustomRules),
+      React.createElement<typeof options>(ProxyGroupsCustomRules, options),
     );
     return { html, setters: stateMock.setters };
   } finally {
@@ -218,6 +218,7 @@ describe("ProxyGroupsCustomRules", () => {
     const url = "https://github.com/MetaCubeX/meta-rules-dat/raw/refs/heads/meta/geo/geosite/udemy.mrs";
     const { html, setters } = renderRules({ 0: "RULE-SET", 1: url, 2: "Custom Group" });
     expect(html).toContain("规则集 (RULE-SET)");
+    expect(html).toContain("添加后可在「已添加规则集」中管理");
     expect(mocks.captures.inputs).toHaveLength(1);
     mocks.captures.buttons.find((button) => button.children === "添加规则").onClick();
     expect(mocks.store.addModuleRules).toHaveBeenCalledWith({ kind: "custom", id: "custom-1" }, [expect.objectContaining({
@@ -276,6 +277,8 @@ describe("ProxyGroupsCustomRules", () => {
     expect(mocks.store.addModuleRules).toHaveBeenCalledWith({ kind: "custom", id: "custom-1" }, [expect.objectContaining({ id: "udemy-2", name: "udemy-2" })]);
     const batch = mocks.captures.batchDialogs[0];
     expect(batch.existingRuleSets[0].target).toBe("Custom Group");
+    batch.onImportRuleSets([{ id: "bad", target: "DIRECT" }]);
+    expect(mocks.store.addModuleRules).toHaveBeenCalledTimes(1);
     batch.onImportRuleSets([{ id: "udemy-3", name: "udemy-3", path: "geosite/udemy.mrs", target: "Custom Group", behavior: "domain" }]);
     expect(mocks.store.addModuleRules).toHaveBeenLastCalledWith({ kind: "custom", id: "custom-1" }, [expect.objectContaining({ id: "udemy-3" })]);
   });
@@ -327,6 +330,7 @@ describe("ProxyGroupsCustomRules", () => {
       "DOMAIN",
     );
     expect(html).toContain("域名 (DOMAIN)");
+    expect(html).toContain("填写域名、IP 等匹配条件");
     expect(mocks.captures.selectTriggers[0].className).toContain("w-[112px]");
     expect(RULE_TARGET_SELECT_TRIGGER_CLASS).toContain("w-[120px]");
     expect(RULE_EDIT_ROW_CLASS).toContain(
@@ -430,6 +434,21 @@ describe("ProxyGroupsCustomRules", () => {
       expect(setters[3]).toHaveBeenCalledWith(type.startsWith("IP-CIDR"));
     },
   );
+
+  it("edits a single rule from the priority list and preserves its stable module target", () => {
+    const rule = { id: "manual", type: "DOMAIN" as const, value: "one.example", target: "节点选择", noResolve: false };
+    mocks.store.customRules = [{ ...rule, id: "other", value: "other.example" }, rule];
+    const { setters } = renderRules();
+    mocks.captures.buttons.filter((props) => props.title === "编辑规则")[1].onClick();
+    expect(setters[6]).toHaveBeenCalledWith(rule);
+    const onClose = vi.fn();
+    const { html } = renderRules({}, { editRule: rule, onClose });
+    expect(html).not.toContain("other.example");
+    expect(html).not.toContain("手动添加规则");
+    mocks.captures.buttons.find((props) => props.title === "保存规则").onClick();
+    expect(mocks.store.updateCustomRule).toHaveBeenCalledWith("manual", expect.objectContaining({ target: { kind: "module", id: "auto" } }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
 
   it("renders existing rules and saves, cancels, or deletes an editing draft", () => {
     mocks.store.customRules = [

@@ -32,7 +32,7 @@ function customGroup(id: string, groupType: CustomProxyGroup["groupType"]): Cust
 }
 
 describe("proxy group generator", () => {
-  it("uses per-group test URLs only for automatic testing", () => {
+  it("uses per-group test URLs for health-checked groups only", () => {
     const groups = generateProxyGroups({
       nodes: [node("A")], enabledModules: ["select", "auto", "ai"],
       ruleProviderBaseUrl: "https://local.subboost.test/rules", testUrl: "https://local.subboost.test/default", testInterval: 60,
@@ -40,15 +40,42 @@ describe("proxy group generator", () => {
       customProxyGroups: [
         { ...customGroup("url", "url-test"), advanced: { testUrl: "https://local.subboost.test/custom" } },
         { ...customGroup("filtered", "url-test"), memberSource: "filtered-nodes", advanced: { testUrl: "https://local.subboost.test/filtered" } },
-        { ...customGroup("fallback", "fallback"), advanced: { testUrl: "https://local.subboost.test/ignored" } },
+        { ...customGroup("fallback", "fallback"), advanced: { testUrl: "https://local.subboost.test/fallback" } },
       ],
     });
     expect(groups.find((group) => group.name === "⚡ 自动选择")?.url).toBe("https://local.subboost.test/auto");
     expect(groups.find((group) => group.name === "Custom url")?.url).toBe("https://local.subboost.test/custom");
     expect(groups.find((group) => group.name === "Custom filtered")?.url).toBe("https://local.subboost.test/filtered");
-    expect(groups.find((group) => group.name === "Custom fallback")?.url).toBe("https://local.subboost.test/default");
+    expect(groups.find((group) => group.name === "Custom fallback")?.url).toBe("https://local.subboost.test/fallback");
     expect(groups.filter((group) => group.type === "select").every((group) => group.url === undefined)).toBe(true);
   });
+
+  it.each(["url-test", "fallback", "load-balance"] as const)("inherits each probe field separately for %s", (groupType) => {
+    const advanced = { testUrl: "https://local.subboost.test/check", testTimeout: 2500, testLazy: false, testTolerance: 0 };
+    const groups = generateProxyGroups({
+      nodes: [node("A")], enabledModules: ["select", "auto"], proxyProviderNames: ["remote"],
+      ruleProviderBaseUrl: "https://local.subboost.test/rules", testUrl: "https://local.subboost.test/default",
+      testInterval: 120, testTimeout: 4000, testLazy: true, testTolerance: 75, testExpectedStatus: "204",
+      proxyGroupAdvanced: { auto: { groupType, ...advanced } },
+      customProxyGroups: [
+        { ...customGroup("regular", groupType), advanced },
+        { ...customGroup("filtered", groupType), memberSource: "filtered-nodes", advanced },
+        { ...customGroup("other", groupType), advanced: { testInterval: 90, testExpectedStatus: "200/204" } },
+      ],
+    });
+    const checked = groups.filter((g) => g.type === groupType);
+    expect(checked).toHaveLength(4);
+    for (const group of checked) {
+      const other = group.name === "Custom other";
+      expect(group).toMatchObject(other
+        ? { url: "https://local.subboost.test/default", interval: 90, timeout: 4000, lazy: true, "expected-status": "200/204" }
+        : { url: advanced.testUrl, interval: 120, timeout: 2500, lazy: false, "expected-status": "204" });
+      expect(group.tolerance).toBe(groupType === "url-test" ? (other ? 75 : 0) : undefined);
+      expect(group.use).toEqual(group.name === "Custom filtered" ? undefined : ["remote"]);
+    }
+    expect(groups.find((g) => g.type === "select")).not.toHaveProperty("timeout");
+  });
+
   it("generates module, custom, advanced-filtered, and provider-backed groups", () => {
     const groups = generateProxyGroups({
       nodes: [node("Node A"), node("Node B")],

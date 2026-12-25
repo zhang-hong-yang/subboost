@@ -1,3 +1,5 @@
+import { normalizeHealthCheckOptions } from "@subboost/core/config/health-check";
+import { buildProviderHealthCheck } from "@subboost/core/subscription/proxy-providers";
 import { generateClashYaml } from "@subboost/core/generator";
 import { stripImportedNodeControlFieldsFromList } from "@subboost/core/subscription/imported-node-controls";
 import { resolveNodeNameFilter } from "@subboost/core/subscription/node-name-filter";
@@ -28,11 +30,7 @@ function buildProxyProvidersFromSources(
       url,
       interval: 3600,
       path: `./proxy_providers/${name}.yaml`,
-      "health-check": {
-        enable: true,
-        url: state.testUrl,
-        interval: state.testInterval,
-      },
+      "health-check": buildProviderHealthCheck(state),
     };
   }
 
@@ -72,8 +70,7 @@ function buildGenerateClashYamlOptions(
       mixedPort: state.mixedPort,
       allowLan: state.allowLan,
       listenerPorts: state.listenerPorts,
-      testUrl: state.testUrl,
-      testInterval: state.testInterval,
+      ...normalizeHealthCheckOptions(state),
       sharedHealthChecks: state.sharedHealthChecks,
       ruleProviderBaseUrl: state.ruleProviderBaseUrl,
       autoSelectStrategy: "url-test",

@@ -14,6 +14,7 @@ import {
   resolveNodeNameFilter,
 } from "@subboost/core/subscription/node-name-filter";
 import { useConfigStore, type SubscriptionSource } from "@subboost/ui/store/config-store";
+import { useRowDrag } from "@subboost/ui/product/converter/use-row-drag";
 import { useProductInteractionAdapter } from "@subboost/ui/product/interactions";
 import { SectionHeader } from "../section-header";
 import { NodeManagementAutoProcessingDialog } from "./node-management/auto-processing-dialog";
@@ -53,13 +54,7 @@ function rememberListenerPortWarningAccepted() {
   }
 }
 
-export function NodeManagementSection({
-  isExpanded,
-  onToggle,
-}: {
-  isExpanded: boolean;
-  onToggle: () => void;
-}) {
+export function NodeManagementSection() {
   const {
     sources,
     nodes,
@@ -219,16 +214,18 @@ export function NodeManagementSection({
     [effectiveNodeNames, effectiveNodes.length, nodeIndexByName, setNodeOrder]
   );
 
-  const moveEffectiveNode = React.useCallback(
-    (nodeName: string, direction: "up" | "down") => {
-      const currentIndex = nodeIndexByName.get(nodeName);
-      if (currentIndex === undefined) return;
-      const nextIndex = direction === "up" ? currentIndex - 1 : currentIndex + 1;
-      if (nextIndex < 0 || nextIndex >= effectiveNodes.length) return;
-      setEffectiveNodeOrder(nodeName, nextIndex + 1);
-    },
-    [effectiveNodes.length, nodeIndexByName, setEffectiveNodeOrder]
-  );
+  // Dragging and arrows rearrange only the visible slots. Number input uses the full effective order.
+  const moveVisibleNode = (from: string, to: string) => {
+    const names = visibleNodes === effectiveNodes ? effectiveNodeNames : visibleNodes.map((node) => node.name);
+    const target = names.indexOf(to);
+    if (target >= 0 && from !== to && names.includes(from)) setNodeOrder(from, target + 1, names);
+  };
+  const drag = useRowDrag(moveVisibleNode);
+  const moveEffectiveNode = (nodeName: string, direction: "up" | "down") => {
+    const index = visibleNodes.findIndex((node) => node.name === nodeName);
+    const target = visibleNodes[index + (direction === "up" ? -1 : 1)];
+    if (index >= 0 && target) moveVisibleNode(nodeName, target.name);
+  };
 
   const visibleDeletedMarkedNodes = React.useMemo(() => {
     const keyword = nodeSearchKeyword.trim().toLowerCase();
@@ -464,12 +461,10 @@ export function NodeManagementSection({
 
 
   return (
-    <div>
+    <div className="flex min-h-0 flex-1 flex-col">
       <SectionHeader
         icon={List}
         title="节点管理"
-        isExpanded={isExpanded}
-        onToggle={onToggle}
         badge={
           <div className="ml-auto flex items-center gap-2">
             {effectiveNodes.length > 0 ? (
@@ -488,108 +483,108 @@ export function NodeManagementSection({
         }
       />
 
-      {isExpanded && (
-        <div className="mt-2 pl-6">
-          <div className="flex flex-col gap-2 pb-2 pr-2 sm:flex-row sm:items-center">
-            <div className="relative w-full sm:min-w-0 sm:flex-1">
-              <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-fg-30" />
-              <Input
-                value={nodeSearchKeyword}
-                onChange={(e) => setNodeSearchKeyword(e.target.value)}
-                placeholder="搜索节点..."
-                disabled={effectiveNodes.length === 0 && deletedMarkedNodes.length === 0}
-                className="pl-7 text-xs h-7 bg-ink/5 border-ink/10"
+      <div className="mt-2 flex min-h-0 flex-1 flex-col">
+        <div className="flex flex-col gap-2 pb-2 pr-2 @md:flex-row @md:items-center">
+          <div className="relative w-full sm:min-w-0 sm:flex-1">
+            <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-fg-30" />
+            <Input
+              value={nodeSearchKeyword}
+              aria-label="搜索节点"
+              onChange={(e) => setNodeSearchKeyword(e.target.value)}
+              placeholder="搜索节点..."
+              disabled={effectiveNodes.length === 0 && deletedMarkedNodes.length === 0}
+              className="pl-7 text-xs h-7 bg-ink/5 border-ink/10"
+            />
+          </div>
+          <div className="flex w-full flex-wrap items-center gap-2 @md:w-auto">
+            <div className="shrink-0" title="为节点配置 socks5/http 协议的本地监听端口">
+              <SwitchField
+                label="监听端口"
+                checked={isListenerPortVisible}
+                onCheckedChange={handleListenerPortChange}
+                disabled={effectiveNodes.length === 0 && !hasConfiguredListenerPorts}
+                density="compact"
               />
             </div>
-            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-              <div className="shrink-0" title="为节点配置 socks5/http 协议的本地监听端口">
-                <SwitchField
-                  label="监听端口"
-                  checked={isListenerPortVisible}
-                  onCheckedChange={handleListenerPortChange}
-                  disabled={effectiveNodes.length === 0 && !hasConfiguredListenerPorts}
-                  density="compact"
-                />
-              </div>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setNameRulesOpen(true)}
-                disabled={effectiveNodes.length === 0}
-                className="h-7 shrink-0 px-2 text-xs"
-              >
-                批量编辑
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setAutoProcessingOpen(true)}
-                className="h-7 shrink-0 gap-1.5 px-2 text-xs"
-              >
-                自动处理
-                {activeFilterCount > 0 ? (
-                  <Badge
-                    variant="outline"
-                    className="h-4 min-w-4 border-indigo-400/40 bg-indigo-400/10 px-1 text-[10px] leading-none text-indigo-200"
-                  >
-                    {activeFilterCount}
-                  </Badge>
-                ) : null}
-              </Button>
-            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setNameRulesOpen(true)}
+              disabled={effectiveNodes.length === 0}
+              className="h-7 shrink-0 px-2 text-xs"
+            >
+              批量编辑
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setAutoProcessingOpen(true)}
+              className="h-7 shrink-0 gap-1.5 px-2 text-xs"
+            >
+              自动处理
+              {activeFilterCount > 0 ? (
+                <Badge
+                  variant="outline"
+                  className="h-4 min-w-4 border-indigo-400/40 bg-indigo-400/10 px-1 text-[10px] leading-none text-indigo-200"
+                >
+                  {activeFilterCount}
+                </Badge>
+              ) : null}
+            </Button>
           </div>
-
-          <NodeManagementBulkEditDialog
-            open={nameRulesOpen}
-            onOpenChange={setNameRulesOpen}
-            nodes={effectiveNodes}
-            resolveNodeNameParts={resolveNodeNameParts}
-            bulkRenameNodes={bulkRenameNodes}
-            listenerPortEnabled={isListenerPortVisible}
-            listenerPorts={listenerPorts}
-            bulkSetListenerPorts={bulkSetListenerPorts}
-            onClearListenerPortUiState={clearListenerPortUiState}
-          />
-
-          <NodeManagementAutoProcessingDialog
-            open={autoProcessingOpen}
-            onOpenChange={setAutoProcessingOpen}
-            nodes={nodes}
-            config={normalizedNodeNameFilter}
-            hasProxyProviders={hasProxyProviders}
-            onSave={setNodeNameFilter}
-          />
-
-          <NodeManagementNodeList
-            nodes={effectiveNodes}
-            deletedMarkedNodes={deletedMarkedNodes}
-            visibleNodes={visibleNodes}
-            visibleDeletedMarkedNodes={visibleDeletedMarkedNodes}
-            nodeSearchKeyword={nodeSearchKeyword}
-            resolveNodeNameParts={resolveNodeNameParts}
-            editingNodeName={editingNodeName}
-            setEditingNodeName={setEditingNodeName}
-            editNodeValue={editNodeValue}
-            setEditNodeValue={setEditNodeValue}
-            renameNode={renameNode}
-            restoreNodeName={restoreNodeName}
-            listenerPortDrafts={listenerPortDrafts}
-            setListenerPortDrafts={setListenerPortDrafts}
-            listenerPorts={listenerPorts}
-            listenerPortErrors={listenerPortErrors}
-            setListenerPortErrors={setListenerPortErrors}
-            commitListenerPort={commitListenerPort}
-            orderDrafts={orderDrafts}
-            setOrderDrafts={setOrderDrafts}
-            nodeIndexByName={nodeIndexByName}
-            setNodeOrder={setEffectiveNodeOrder}
-            moveNode={moveEffectiveNode}
-            isListenerPortVisible={isListenerPortVisible}
-            removeNode={removeNode}
-            restoreDeletedNode={restoreDeletedNode}
-          />
         </div>
-      )}
+
+        <NodeManagementBulkEditDialog
+          open={nameRulesOpen}
+          onOpenChange={setNameRulesOpen}
+          nodes={effectiveNodes}
+          resolveNodeNameParts={resolveNodeNameParts}
+          bulkRenameNodes={bulkRenameNodes}
+          listenerPortEnabled={isListenerPortVisible}
+          listenerPorts={listenerPorts}
+          bulkSetListenerPorts={bulkSetListenerPorts}
+          onClearListenerPortUiState={clearListenerPortUiState}
+        />
+
+        <NodeManagementAutoProcessingDialog
+          open={autoProcessingOpen}
+          onOpenChange={setAutoProcessingOpen}
+          nodes={nodes}
+          config={normalizedNodeNameFilter}
+          hasProxyProviders={hasProxyProviders}
+          onSave={setNodeNameFilter}
+        />
+
+        <NodeManagementNodeList
+          drag={drag}
+          nodes={effectiveNodes}
+          deletedMarkedNodes={deletedMarkedNodes}
+          visibleNodes={visibleNodes}
+          visibleDeletedMarkedNodes={visibleDeletedMarkedNodes}
+          nodeSearchKeyword={nodeSearchKeyword}
+          resolveNodeNameParts={resolveNodeNameParts}
+          editingNodeName={editingNodeName}
+          setEditingNodeName={setEditingNodeName}
+          editNodeValue={editNodeValue}
+          setEditNodeValue={setEditNodeValue}
+          renameNode={renameNode}
+          restoreNodeName={restoreNodeName}
+          listenerPortDrafts={listenerPortDrafts}
+          setListenerPortDrafts={setListenerPortDrafts}
+          listenerPorts={listenerPorts}
+          listenerPortErrors={listenerPortErrors}
+          setListenerPortErrors={setListenerPortErrors}
+          commitListenerPort={commitListenerPort}
+          orderDrafts={orderDrafts}
+          setOrderDrafts={setOrderDrafts}
+          nodeIndexByName={nodeIndexByName}
+          setNodeOrder={setEffectiveNodeOrder}
+          moveNode={moveEffectiveNode}
+          isListenerPortVisible={isListenerPortVisible}
+          removeNode={removeNode}
+          restoreDeletedNode={restoreDeletedNode}
+        />
+      </div>
     </div>
   );
 }

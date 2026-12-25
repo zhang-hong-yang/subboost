@@ -120,6 +120,9 @@ describe("createTemplateActions", () => {
       allowLan: false,
       testUrl: "https://example.com/generate_204",
       testInterval: 60,
+      testLazy: false,
+      testTimeout: 3500,
+      proxyGroupAdvanced: { auto: { testTolerance: 0 } },
       ruleProviderBaseUrl: "https://example.com/rules",
     } as unknown as SubBoostTemplateConfig;
 
@@ -159,6 +162,9 @@ describe("createTemplateActions", () => {
       allowLan: false,
       testUrl: "https://example.com/generate_204",
       testInterval: 60,
+      testLazy: false,
+      testTimeout: 3500,
+      proxyGroupAdvanced: { auto: { testTolerance: 0 } },
       ruleProviderBaseUrl: "https://example.com/rules",
     });
     expect(getState().customRules).toEqual([
@@ -196,6 +202,7 @@ describe("createTemplateActions", () => {
       allowLan: true,
       testUrl: "https://old.example/generate_204",
       testInterval: 300,
+      testExpectedStatus: "204",
       ruleProviderBaseUrl: "https://old.example/rules",
     });
     const beforeNoop = getState();
@@ -248,5 +255,6 @@ describe("createTemplateActions", () => {
       testInterval: 300,
       ruleProviderBaseUrl: "https://old.example/rules",
     });
+    expect(getState().testExpectedStatus).toBeUndefined();
   });
 });

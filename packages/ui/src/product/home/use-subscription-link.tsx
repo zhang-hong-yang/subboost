@@ -8,7 +8,7 @@ import {
   type SubscriptionSource,
   type DialerProxyGroup,
 } from "@subboost/ui/store/config-store";
-import type { BuiltinRuleEdits, CustomRule, CustomProxyGroup, CustomRuleSet } from "@subboost/core/types/config";
+import type { BuiltinRuleEdits, CustomRule, CustomProxyGroup, CustomRuleSet, HealthCheckOptions } from "@subboost/core/types/config";
 import type { User } from "@subboost/ui/store/user-store";
 import { useConfigStore } from "@subboost/ui/store/config-store";
 import { captureAuthConfigHandoff } from "@subboost/ui/store/config-store/auth-handoff";
@@ -62,7 +62,7 @@ export type HomeSubscriptionAdapter = {
   saveSubscription?: (input: HomeSubscriptionSaveInput) => Promise<Response>;
 };
 
-type Options = {
+type Options = HealthCheckOptions & {
   authChecked: boolean;
   user: User | null;
   fetchUser: () => Promise<void>;
@@ -127,6 +127,10 @@ export function useSubscriptionLink({
   ruleProviderBaseUrl,
   testUrl,
   testInterval,
+  testTimeout,
+  testTolerance,
+  testLazy,
+  testExpectedStatus,
   sharedHealthChecks,
   cnIpNoResolve,
   experimentalCnUseCnRuleSet,
@@ -397,6 +401,7 @@ export function useSubscriptionLink({
             hiddenProxyGroups,
             customRules,
             ruleOrder,
+            lockedRuleKeys: useConfigStore.getState().lockedRuleKeys,
             customProxyGroups,
             customRuleSets,
             builtinRuleEdits,
@@ -412,6 +417,10 @@ export function useSubscriptionLink({
             ruleProviderBaseUrl,
             testUrl,
             testInterval,
+            testTimeout,
+            testTolerance,
+            testLazy,
+            testExpectedStatus,
             sharedHealthChecks,
             cnIpNoResolve,
             experimentalCnUseCnRuleSet,
@@ -511,6 +520,10 @@ export function useSubscriptionLink({
     subscriptionAdapter,
     template,
     testInterval,
+    testTimeout,
+    testTolerance,
+    testLazy,
+    testExpectedStatus,
     sharedHealthChecks,
     testUrl,
     trackSubscriptionMutation,

@@ -8,20 +8,30 @@ import { DEFAULT_LOAD_BALANCE_STRATEGY } from "@subboost/core/types/config";
 import { expectInvalid, validConfig } from "./config-template.test-helpers";
 
 describe("validateSubBoostTemplateConfig", () => {
-  it("round-trips independent test URLs and rejects malformed dialer addresses", () => {
+  it("round-trips subscription and group health checks and rejects malformed overrides", () => {
     const testUrl = "https://local.subboost.test/probe";
-    const dialer = { id: "relay", name: "Relay", type: "url-test" as const, relayNodes: ["A"], targetNodes: ["B"], testUrl };
+    const health = { testUrl, testTimeout: 1500, testTolerance: 0, testLazy: false, testExpectedStatus: "200-299/302" };
+    const dialer = { id: "relay", name: "Relay", type: "url-test" as const, relayNodes: ["A"], targetNodes: ["B"], ...health };
     const result = validateSubBoostTemplateConfig(validConfig({
-      proxyGroupAdvanced: { auto: { testUrl } },
-      customProxyGroups: [{ id: "custom", name: "Custom", emoji: "", groupType: "url-test", advanced: { testUrl } }],
+      ...health,
+      proxyGroupAdvanced: { auto: health },
+      customProxyGroups: [{ id: "custom", name: "Custom", emoji: "", groupType: "url-test", advanced: health }],
       dialerProxyGroups: [dialer],
     }));
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error(result.error);
-    expect(result.config.proxyGroupAdvanced?.auto.testUrl).toBe(testUrl);
-    expect(result.config.customProxyGroups[0].advanced?.testUrl).toBe(testUrl);
-    expect(result.config.dialerProxyGroups[0].testUrl).toBe(testUrl);
-    expect(validateSubBoostTemplateConfig(validConfig({dialerProxyGroups: [{...dialer, testUrl: "invalid"}]})).ok).toBe(false);
+    expect(result.config).toMatchObject(health);
+    expect(result.config.proxyGroupAdvanced?.auto).toMatchObject(health);
+    expect(result.config.customProxyGroups[0].advanced).toMatchObject(health);
+    expect(result.config.dialerProxyGroups[0]).toMatchObject(health);
+    expectInvalid({ testTimeout: 0 }, "testTimeout 无效");
+    expectInvalid({ testExpectedStatus: "299-200" }, "testExpectedStatus 无效");
+    expectInvalid({ proxyGroupAdvanced: { auto: { testTolerance: 65536 } } }, "testTolerance 无效");
+    expectInvalid({ dialerProxyGroups: [{ ...dialer, testUrl: "invalid" }] }, "testUrl 无效");
+    expectInvalid({ sharedHealthChecks: "false" as never }, "sharedHealthChecks 必须是布尔值");
+    const custom = { id: "custom", name: "Custom", emoji: "", groupType: "fallback" as const };
+    expectInvalid({ customProxyGroups: [{ ...custom, advanced: { testTimeout: -1 } }] }, "testTimeout 无效");
+    expectInvalid({ customProxyGroups: [{ ...custom, enabled: 1 as never }] }, "customProxyGroups.enabled 必须是布尔值");
   });
   it("accepts a minimal v1 config template", () => {
     const result = validateSubBoostTemplateConfig(validConfig());

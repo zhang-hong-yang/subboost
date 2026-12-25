@@ -18,7 +18,9 @@ function createHarness(overrides: Record<string, unknown> = {}) {
     applyPatch(updater(state));
   };
 
-  const actions = createCustomActions(vi.fn(), () => state, setAndGenerateConfig);
+  const actions = createCustomActions((patch) => {
+    applyPatch(typeof patch === "function" ? patch(state) : patch);
+  }, () => state, setAndGenerateConfig);
   return { actions, getState: () => state };
 }
 
@@ -63,6 +65,18 @@ describe("custom config-store actions", () => {
 
     actions.removeCustomRule(1);
     expect(getState().customRules.map((item: CustomRule) => item.value)).toEqual(["one.example", "three.example"]);
+  });
+
+  it("keeps locks on rule keys and excludes the permanent MATCH lock from user state", () => {
+    const key = "custom-rule:example";
+    const { actions, getState } = createHarness({ ruleOrder: [key], customRules: [rule({ id: "example" })] });
+    actions.toggleRuleLock(key);
+    actions.toggleRuleLock("special:match");
+    actions.toggleRuleLock("");
+    expect(getState().lockedRuleKeys).toEqual([key]);
+    actions.toggleRuleLock(key);
+    actions.setRuleOrder([]);
+    expect(getState()).toMatchObject({ lockedRuleKeys: [], ruleOrder: [] });
   });
 
   it("ignores empty bulk rule additions", () => {
@@ -160,6 +174,7 @@ describe("custom config-store actions", () => {
       strategy: "round-robin",
       advanced: {
         includeRegex: "HK",
+        testTimeout: 3500,
         sourceIds: ["s1", "s1", ""],
       },
     });
@@ -167,7 +182,7 @@ describe("custom config-store actions", () => {
     const groupId = getState().customProxyGroups[1].id;
     expect(getState().customProxyGroups[1]).toEqual(
       expect.objectContaining({
-        advanced: expect.objectContaining({ includeRegex: "HK", sourceIds: ["s1"] }),
+        advanced: expect.objectContaining({ includeRegex: "HK", testTimeout: 3500, sourceIds: ["s1"] }),
         description: "Fast nodes",
         enabled: false,
         includeInGroupMembers: false,
@@ -181,6 +196,7 @@ describe("custom config-store actions", () => {
       description: "  Updated  ",
       advanced: { excludeRegex: "US" },
     });
+    expect(getState().customProxyGroups[1].advanced?.testTimeout).toBeUndefined();
     expect(getState().customProxyGroups[1]).toEqual(
       expect.objectContaining({
         advanced: expect.objectContaining({ excludeRegex: "US" }),

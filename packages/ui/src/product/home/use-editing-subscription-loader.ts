@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { resolveHealthCheckState } from "@subboost/ui/store/config-store/definitions";
 import type { SubscriptionSource } from "@subboost/ui/store/config-store";
 import type { ParsedNode } from "@subboost/core/types/node";
 import type { EditingSubscriptionLoaderOptions } from "./editing-subscription-types";
@@ -563,6 +564,9 @@ export function useEditingSubscriptionLoader({
             : state.proxyGroupNameOverrides,
           proxyGroupOrder: proxyGroupOrderFromCfg ? proxyGroupOrderFromCfg : state.proxyGroupOrder,
           ruleOrder: ruleOrderFromCfg.length > 0 ? ruleOrderFromCfg : state.ruleOrder,
+          lockedRuleKeys: Array.isArray(cfg.lockedRuleKeys)
+            ? cfg.lockedRuleKeys.filter((key): key is string => typeof key === "string")
+            : [],
           listenerPorts: listenerPortsFromCfg,
           groupListeners: groupListenersFromCfg,
           appliedTemplateId: appliedTemplateIdFromCfg ?? state.appliedTemplateId,
@@ -570,8 +574,7 @@ export function useEditingSubscriptionLoader({
           dnsYaml: typeof cfg.dnsYaml === "string" ? (cfg.dnsYaml as string) : state.dnsYaml,
           ruleProviderBaseUrl:
             typeof cfg.ruleProviderBaseUrl === "string" ? (cfg.ruleProviderBaseUrl as string) : state.ruleProviderBaseUrl,
-          testUrl: typeof cfg.testUrl === "string" ? (cfg.testUrl as string) : state.testUrl,
-          testInterval: typeof cfg.testInterval === "number" ? (cfg.testInterval as number) : state.testInterval,
+          ...resolveHealthCheckState(cfg, state),
           sharedHealthChecks: cfg.sharedHealthChecks === true,
           cnIpNoResolve: typeof (cfg as any).cnIpNoResolve === "boolean" ? Boolean((cfg as any).cnIpNoResolve) : state.cnIpNoResolve,
           experimentalCnUseCnRuleSet:

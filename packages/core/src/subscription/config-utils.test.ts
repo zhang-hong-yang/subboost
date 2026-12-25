@@ -4,6 +4,7 @@ import {
   getEffectiveTestOptions,
 } from "./config-utils";
 import { generateClashConfig } from "@subboost/core/generator";
+import { buildProviderHealthCheck } from "./proxy-providers";
 import type { ParsedNode } from "@subboost/core/types/node";
 
 function node(patch: Partial<ParsedNode> = {}): ParsedNode {
@@ -27,6 +28,18 @@ describe("subscription config utils", () => {
     });
     expect(getEffectiveTestOptions({ testUrl: "ftp://bad", testInterval: -1 })).toMatchObject({
       testInterval: 300,
+    });
+  });
+
+  it("keeps explicit health settings when rebuilding a subscription and scopes tolerance to groups", () => {
+    const health = { testInterval: 45, testTimeout: 3000, testLazy: false, testExpectedStatus: "200-299/302", testTolerance: 0 };
+    const dialer = { id: "chain", name: "Chain", type: "fallback", relayNodes: ["A"], targetNodes: ["B"], testTimeout: 900 };
+    const options = buildGenerateOptionsFromConfig({ ...health, dialerProxyGroups: [dialer] }, { nodes: [node()] });
+    expect(options.userConfig).toMatchObject(health);
+    expect(options.dialerProxyGroups).toEqual([dialer]);
+    const effective = getEffectiveTestOptions(health);
+    expect(buildProviderHealthCheck(effective)).toEqual({
+      enable: true, url: effective.testUrl, interval: 45, timeout: 3000, lazy: false, "expected-status": "200-299/302",
     });
   });
 

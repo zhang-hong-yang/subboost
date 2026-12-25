@@ -71,6 +71,22 @@ describe("local home page adapter", () => {
     expect((fetch as any).mock.calls.at(-1)[1]).toEqual(expect.objectContaining({ method: "PUT" }));
   });
 
+  it("reports a stalled import and allows another attempt with a fresh deadline", async () => {
+    const controller = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(controller.signal);
+    vi.mocked(fetch).mockImplementationOnce(async (_, init) => {
+      controller.abort();
+      init?.signal?.throwIfAborted();
+      return new Response();
+    });
+    const request = { url: "https://example.test/sub" };
+    const { importSource } = adapter().productApi.sourceImport;
+    await expect(importSource(request)).rejects.toThrow("订阅导入超时");
+    expect(timeout).toHaveBeenCalledWith(25_000);
+    mocks.readSourceImportResponse.mockResolvedValueOnce({ content: "ss://node" });
+    await expect(importSource(request)).resolves.toMatchObject({ content: "ss://node" });
+  });
+
   it("loads the signed-in user's templates without enabling the catalog", async () => {
     const localAdapter = adapter();
     const templates = localAdapter.productApi.templates;

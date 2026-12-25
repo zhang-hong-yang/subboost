@@ -80,6 +80,7 @@ function ModuleHintPopover({ moduleId }: { moduleId: string }) {
 
 export function ProxyGroupsModuleCard({
   module,
+  hidden,
   display,
   isCore,
   isEnabled,
@@ -131,6 +132,7 @@ export function ProxyGroupsModuleCard({
   renderAdvancedContent,
 }: {
   module: ProxyGroupModule;
+  hidden?: boolean;
   display: { full: string };
   isCore: boolean;
   isEnabled: boolean;
@@ -233,7 +235,7 @@ export function ProxyGroupsModuleCard({
   ) : null;
 
   return (
-    <div className="overflow-hidden rounded border border-ink/10 bg-ink/5">
+    <div hidden={hidden} className="overflow-hidden rounded border border-ink/10 bg-ink/5">
       <div
         className={cn(
           "relative grid grid-cols-[auto_minmax(0,1fr)] sm:grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-2 py-2",

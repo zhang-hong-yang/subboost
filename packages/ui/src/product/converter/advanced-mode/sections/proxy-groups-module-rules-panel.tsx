@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { GroupRuleList } from "../../group-order-list";
 import { HelpCircle, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { Badge } from "@subboost/ui/components/ui/badge";
 import { Button } from "@subboost/ui/components/ui/button";
@@ -289,177 +290,82 @@ export function ProxyGroupsModuleRulesPanel({
 
   return (
     <div className="space-y-1">
-      {rules.length === 0 && manualRules.length === 0 ? (
-        <div className="px-3 py-4 text-center text-[11px] text-fg-40">
-          当前没有生效的规则集。
-        </div>
-      ) : (
-        <div className="space-y-1">
-          {rules.map((rule) => {
-            if (rule.state !== "active") {
-              const isCnIpRule = module.id === "cn" && rule.id === "cn-ip";
-              return (
-                <ProxyGroupRuleSetRow
-                  key={`${rule.state}:${rule.id}`}
-                  name={rule.name}
-                  path={rule.path}
-                  source="preset"
-                  behavior={rule.behavior}
-                  noResolve={isCnIpRule ? false : Boolean(rule.noResolve)}
-                  state={rule.state}
-                  actions={
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className={cn(
-                        "h-7 px-2",
-                        rule.state === "moved"
-                          ? "text-orange-300/70 hover:text-orange-200"
-                          : "text-red-300/70 hover:text-red-200",
-                      )}
-                      title={rule.state === "moved" ? "恢复默认目标" : "恢复规则集"}
-                      aria-label={`${rule.state === "moved" ? "恢复默认目标" : "恢复"} ${rule.name} 规则集`}
-                      onClick={() =>
-                        rule.state === "moved"
-                          ? onResetRuleTarget(rule.id)
-                          : onRestoreRule(rule.id)
-                      }
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                    </Button>
-                  }
-                />
-              );
-            }
-
+      <GroupRuleList target={moduleDisplayName}>
+        {rules.length === 0 && manualRules.length === 0 ? (
+          <div key="empty" className="px-3 py-4 text-center text-[11px] text-fg-40">
+            当前没有生效的规则集。
+          </div>
+        ) : null}
+        {rules.map((rule) => {
+          if (rule.state !== "active") {
             const isCnIpRule = module.id === "cn" && rule.id === "cn-ip";
-            const ruleNoResolve = isCnIpRule ? cnIpNoResolve : Boolean(rule.noResolve);
             return (
               <ProxyGroupRuleSetRow
                 key={`${rule.state}:${rule.id}`}
                 name={rule.name}
                 path={rule.path}
-                source={rule.source}
+                source="preset"
                 behavior={rule.behavior}
-                noResolve={ruleNoResolve}
+                noResolve={isCnIpRule ? false : Boolean(rule.noResolve)}
+                state={rule.state}
                 actions={
-                  <>
-                    {isCnIpRule && (
-                      <div className="flex h-7 shrink-0 items-center gap-1">
-                        <CnIpNoResolveHelpButton />
-                        <span className="proxy-group-rule-no-resolve-label text-[10px] text-fg-50">no-resolve</span>
-                        <Switch
-                          checked={cnIpNoResolve}
-                          onCheckedChange={onChangeCnIpNoResolve}
-                          aria-label="国内 IP 规则不解析域名"
-                        />
-                      </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className={cn(
+                      "h-7 px-2",
+                      rule.state === "moved"
+                        ? "text-orange-300/70 hover:text-orange-200"
+                        : "text-red-300/70 hover:text-red-200",
                     )}
-                    <ProxyGroupRuleMoveMenu
-                      title="移动规则集"
-                      ariaLabel={`移动 ${rule.name} 规则集`}
-                      targets={ruleSetMoveTargets}
-                      kinds={["module", "custom"]}
-                      currentTarget={{ kind: "module", id: module.id, name: moduleDisplayName }}
-                      onMove={(target) => {
-                        if (isRuleSetMoveTarget(target) && isModuleRuleMoveTarget(target)) {
-                          void moveRule(rule, target);
-                        }
-                      }}
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 px-2 text-fg-35 hover:text-red-300"
-                      title="删除规则集"
-                      onClick={async () => {
-                        if (rule.source === "preset" && !(await ensurePresetEditWarning())) return;
-                        onRemoveRule(rule.id);
-                      }}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </>
+                    title={rule.state === "moved" ? "恢复默认目标" : "恢复规则集"}
+                    aria-label={`${rule.state === "moved" ? "恢复默认目标" : "恢复"} ${rule.name} 规则集`}
+                    onClick={() =>
+                      rule.state === "moved"
+                        ? onResetRuleTarget(rule.id)
+                        : onRestoreRule(rule.id)
+                    }
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                  </Button>
                 }
               />
             );
-          })}
-          {manualRules.map((item) => (
-            <ProxyGroupManualRuleRow
-              key={`manual:${item.rule.id}`}
-              item={item}
-              targets={manualRuleTargets}
-              currentTargetName={moduleDisplayName}
-              currentTarget={{ kind: "module", id: module.id, name: moduleDisplayName }}
-              onMove={(nextItem, target) => onMoveManualRule(nextItem.rule.id, target)}
-              onRemove={({ index }) => onRemoveManualRule(index)}
-            />
-          ))}
-        </div>
-      )}
+          }
 
-      {module.id === "cn" && (
-        <div>
-          <div
-            className={cn(
-              "proxy-group-rule-row grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded border border-ink/10 bg-ink/[0.04] px-2 py-2",
-              !experimentalCnUseCnRuleSet && "border-red-500/20 bg-red-500/10"
-            )}
-          >
-            <div className="min-w-0 space-y-1">
-              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                <span
-                  className={cn(
-                    "min-w-0 break-words text-xs font-medium leading-5",
-                    experimentalCnUseCnRuleSet
-                      ? "text-fg"
-                      : "text-fg-50 line-through decoration-red-300/70"
-                  )}
-                  title={EXPERIMENTAL_CN_RULE.name}
-                >
-                  {EXPERIMENTAL_CN_RULE.name}
-                </span>
-                {!experimentalCnUseCnRuleSet && (
-                  <Badge variant="outline" className="border-red-500/50 bg-red-500/10 px-1.5 py-0 text-[9px] text-red-300">
-                    已移除
-                  </Badge>
-                )}
-                <Badge variant="outline" className="border-amber-500/30 bg-amber-500/10 px-1.5 py-0 text-[9px] text-amber-200">
-                  实验性
-                </Badge>
-                <Badge variant="outline" className="border-ink/10 bg-ink/5 px-1.5 py-0 text-[9px] text-fg-55">
-                  域名
-                </Badge>
-              </div>
-
-              <div
-                className={cn(
-                  "min-w-0 break-all font-mono text-[10px]",
-                  experimentalCnUseCnRuleSet
-                    ? "text-fg-35"
-                    : "text-fg-30 line-through decoration-red-300/50"
-                )}
-                title={`${EXPERIMENTAL_CN_RULE.id} · ${EXPERIMENTAL_CN_RULE.path}`}
-              >
-                {EXPERIMENTAL_CN_RULE.path}
-              </div>
-            </div>
-
-            <div className="flex shrink-0 items-center justify-end gap-1.5">
-              {experimentalCnUseCnRuleSet ? (
+          const isCnIpRule = module.id === "cn" && rule.id === "cn-ip";
+          const ruleNoResolve = isCnIpRule ? cnIpNoResolve : Boolean(rule.noResolve);
+          return (
+            <ProxyGroupRuleSetRow
+              key={rule.source === "preset" ? `provider:${rule.id}` : `custom-rule-set:${rule.id}`}
+              name={rule.name}
+              path={rule.path}
+              source={rule.source}
+              behavior={rule.behavior}
+              noResolve={ruleNoResolve}
+              actions={
                 <>
-                  <ExperimentalCnRuleHelpButton />
+                  {isCnIpRule && (
+                    <div className="flex h-7 shrink-0 items-center gap-1">
+                      <CnIpNoResolveHelpButton />
+                      <span className="proxy-group-rule-no-resolve-label text-[10px] text-fg-50">no-resolve</span>
+                      <Switch
+                        checked={cnIpNoResolve}
+                        onCheckedChange={onChangeCnIpNoResolve}
+                        aria-label="国内 IP 规则不解析域名"
+                      />
+                    </div>
+                  )}
                   <ProxyGroupRuleMoveMenu
                     title="移动规则集"
-                    ariaLabel={`移动 ${EXPERIMENTAL_CN_RULE.name} 规则集`}
+                    ariaLabel={`移动 ${rule.name} 规则集`}
                     targets={ruleSetMoveTargets}
                     kinds={["module", "custom"]}
                     currentTarget={{ kind: "module", id: module.id, name: moduleDisplayName }}
                     onMove={(target) => {
                       if (isRuleSetMoveTarget(target) && isModuleRuleMoveTarget(target)) {
-                        moveExperimentalCnRule(target);
+                        void moveRule(rule, target);
                       }
                     }}
                   />
@@ -469,29 +375,123 @@ export function ProxyGroupsModuleRulesPanel({
                     size="sm"
                     className="h-7 px-2 text-fg-35 hover:text-red-300"
                     title="删除规则集"
-                    aria-label={`删除 ${EXPERIMENTAL_CN_RULE.name} 规则集`}
-                    onClick={() => onChangeExperimentalCnUseCnRuleSet(false)}
+                    onClick={async () => {
+                      if (rule.source === "preset" && !(await ensurePresetEditWarning())) return;
+                      onRemoveRule(rule.id);
+                    }}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
                 </>
-              ) : (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 px-2 text-red-300/70 hover:text-red-200"
-                  title="恢复规则集"
-                  aria-label={`恢复 ${EXPERIMENTAL_CN_RULE.name} 规则集`}
-                  onClick={() => onChangeExperimentalCnUseCnRuleSet(true)}
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                </Button>
+              }
+            />
+          );
+        })}
+        {manualRules.map((item) => (
+          <ProxyGroupManualRuleRow
+            key={`custom-rule:${item.rule.id}`}
+            item={item}
+            targets={manualRuleTargets}
+            currentTargetName={moduleDisplayName}
+            currentTarget={{ kind: "module", id: module.id, name: moduleDisplayName }}
+            onMove={(nextItem, target) => onMoveManualRule(nextItem.rule.id, target)}
+            onRemove={({ index }) => onRemoveManualRule(index)}
+          />
+        ))}
+
+        {module.id === "cn" && (
+          <div key="special:experimental-cn">
+            <div
+              className={cn(
+                "proxy-group-rule-row grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded border border-ink/10 bg-ink/[0.04] px-2 py-2",
+                !experimentalCnUseCnRuleSet && "border-red-500/20 bg-red-500/10"
               )}
+            >
+              <div className="min-w-0 space-y-1">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  <span
+                    className={cn(
+                      "min-w-0 break-words text-xs font-medium leading-5",
+                      experimentalCnUseCnRuleSet
+                        ? "text-fg"
+                        : "text-fg-50 line-through decoration-red-300/70"
+                    )}
+                    title={EXPERIMENTAL_CN_RULE.name}
+                  >
+                    {EXPERIMENTAL_CN_RULE.name}
+                  </span>
+                  {!experimentalCnUseCnRuleSet && (
+                    <Badge variant="outline" className="border-red-500/50 bg-red-500/10 px-1.5 py-0 text-[9px] text-red-300">
+                      已移除
+                    </Badge>
+                  )}
+                  <Badge variant="outline" className="border-amber-500/30 bg-amber-500/10 px-1.5 py-0 text-[9px] text-amber-200">
+                    实验性
+                  </Badge>
+                  <Badge variant="outline" className="border-ink/10 bg-ink/5 px-1.5 py-0 text-[9px] text-fg-55">
+                    域名
+                  </Badge>
+                </div>
+
+                <div
+                  className={cn(
+                    "min-w-0 break-all font-mono text-[10px]",
+                    experimentalCnUseCnRuleSet
+                      ? "text-fg-35"
+                      : "text-fg-30 line-through decoration-red-300/50"
+                  )}
+                  title={`${EXPERIMENTAL_CN_RULE.id} · ${EXPERIMENTAL_CN_RULE.path}`}
+                >
+                  {EXPERIMENTAL_CN_RULE.path}
+                </div>
+              </div>
+
+              <div className="flex shrink-0 items-center justify-end gap-1.5">
+                {experimentalCnUseCnRuleSet ? (
+                  <>
+                    <ExperimentalCnRuleHelpButton />
+                    <ProxyGroupRuleMoveMenu
+                      title="移动规则集"
+                      ariaLabel={`移动 ${EXPERIMENTAL_CN_RULE.name} 规则集`}
+                      targets={ruleSetMoveTargets}
+                      kinds={["module", "custom"]}
+                      currentTarget={{ kind: "module", id: module.id, name: moduleDisplayName }}
+                      onMove={(target) => {
+                        if (isRuleSetMoveTarget(target) && isModuleRuleMoveTarget(target)) {
+                          moveExperimentalCnRule(target);
+                        }
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-fg-35 hover:text-red-300"
+                      title="删除规则集"
+                      aria-label={`删除 ${EXPERIMENTAL_CN_RULE.name} 规则集`}
+                      onClick={() => onChangeExperimentalCnUseCnRuleSet(false)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-red-300/70 hover:text-red-200"
+                    title="恢复规则集"
+                    aria-label={`恢复 ${EXPERIMENTAL_CN_RULE.name} 规则集`}
+                    onClick={() => onChangeExperimentalCnUseCnRuleSet(true)}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                  </Button>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </GroupRuleList>
 
       {module.id === "cn" && availableCnCandidateRules.length > 0 && (
         <div className="rounded border border-ink/10 bg-ink/[0.03] px-2 py-2">

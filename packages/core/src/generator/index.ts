@@ -3,10 +3,12 @@
  */
 
 import { loadMihomoYaml } from "../config/yaml-schema";
+import { normalizeHealthCheckOptions } from "../config/health-check";
 import {
   buildDefaultBaseConfigPatch,
   buildDefaultUserConfig,
   DEFAULT_BASE_CONFIG_YAML,
+  DEFAULT_SUBBOOST_CONFIG,
 } from "@subboost/core/config/defaults";
 import {
   generateProxyGroups,
@@ -365,12 +367,19 @@ export function generateClashConfig(options: GenerateOptions): ClashConfig {
     return out.length > 0 ? out : undefined;
   })();
 
+  const {
+    testUrl = DEFAULT_SUBBOOST_CONFIG.testUrl,
+    testInterval = DEFAULT_SUBBOOST_CONFIG.testInterval,
+    ...healthDefaults
+  } = normalizeHealthCheckOptions(config);
+
   // 生成中转代理组
   const dialerGroups = generateDialerProxyGroups(
     sanitizedDialerProxyGroups,
-    config.testUrl,
-    config.testInterval,
-    proxyProviderNames
+    testUrl,
+    testInterval,
+    proxyProviderNames,
+    healthDefaults
   ) as unknown as ProxyGroup[];
 
   // 生成选项
@@ -379,8 +388,9 @@ export function generateClashConfig(options: GenerateOptions): ClashConfig {
     proxyProviderNames,
     enabledModules: config.enabledGroups,
     ruleProviderBaseUrl: config.ruleProviderBaseUrl,
-    testUrl: config.testUrl,
-    testInterval: config.testInterval,
+    testUrl,
+    testInterval,
+    ...healthDefaults,
     customProxyGroups,
     customRuleSets,
     proxyGroupAdvanced,

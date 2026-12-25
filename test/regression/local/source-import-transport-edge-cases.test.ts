@@ -219,17 +219,13 @@ describe("local source-import transport edge behavior", () => {
 
   it("aborts a request when the transport timeout expires", async () => {
     mocks.getAllowUnsafeSubscriptionSources.mockResolvedValue(true);
-    vi.useFakeTimers();
     vi.stubGlobal("fetch", vi.fn((_url, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
       init?.signal?.addEventListener("abort", () => reject(new Error("request aborted")));
     })));
 
-    const pending = runTransport("https://example.test/slow", { timeoutMs: 10 });
-    await vi.advanceTimersByTimeAsync(10);
-
-    await expect(pending).resolves.toMatchObject({
+    await expect(runTransport("https://example.test/slow", { timeoutMs: 10 })).resolves.toMatchObject({
       ok: false,
-      error: "request aborted",
+      error: "订阅源请求超时，请检查网络后重试",
     });
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
   });
