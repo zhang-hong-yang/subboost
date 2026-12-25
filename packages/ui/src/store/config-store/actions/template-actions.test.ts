@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { buildDefaultSubBoostTemplateConfig } from "@subboost/core/config/defaults";
+import { validateSubBoostTemplateConfig } from "@subboost/core/templates/config-template";
 import { TEMPLATES } from "@subboost/core/templates";
 import { getBuiltinTemplateId } from "@subboost/core/templates/builtin";
 import { initialState, type ConfigState, type SubBoostTemplateConfig } from "../definitions";
@@ -28,6 +30,35 @@ function createHarness(overrides: Record<string, unknown> = {}) {
 }
 
 describe("createTemplateActions", () => {
+  it("round-trips group order, member filters and rule locks without replacing subscription data", () => {
+    const template = {
+      ...buildDefaultSubBoostTemplateConfig("minimal"),
+      enabledProxyGroups: ["select", "auto", "final"],
+      proxyGroupOrder: ["module:auto", "module:select", "module:final"],
+      proxyGroupAdvanced: { auto: { sourceIds: ["local"], includeRegex: "HK", testLazy: false,
+        memberOrder: [{ kind: "node", name: "HK" }, { kind: "direct" }] } },
+      customRules: ["one", "two"].map(id => ({ id, type: "DOMAIN", value: id + ".test", target: "DIRECT" })),
+      ruleOrder: ["custom-rule:two", "custom-rule:one"],
+      lockedRuleKeys: ["custom-rule:two"],
+    };
+    const result = validateSubBoostTemplateConfig(JSON.parse(JSON.stringify(template)));
+    if (!result.ok) throw new Error(result.error);
+    const nodes = [{ name: "HK" }];
+    const sources = [{ id: "local" }];
+    const { actions, getState } = createHarness({ nodes, sources });
+    actions.applyTemplateConfig(result.config);
+    expect(getState()).toMatchObject({
+      nodes, sources, proxyGroupOrder: template.proxyGroupOrder, proxyGroupAdvanced: template.proxyGroupAdvanced,
+      lockedRuleKeys: template.lockedRuleKeys, ruleOrder: template.ruleOrder,
+    });
+    actions.applyTemplateConfig(buildDefaultSubBoostTemplateConfig("minimal"));
+    expect(getState().proxyGroupOrder).toEqual(template.proxyGroupOrder);
+    expect(getState().lockedRuleKeys).toEqual([]);
+    actions.applyTemplateConfig({ ...result.config, proxyGroupOrder: [], lockedRuleKeys: [] });
+    expect(getState().proxyGroupOrder).toEqual([]);
+    expect(getState().lockedRuleKeys).toEqual([]);
+  });
+
   it("switches builtin templates and resets template-specific edits", () => {
     const { actions, getState } = createHarness({
       enabledProxyGroups: ["select", "ai"],

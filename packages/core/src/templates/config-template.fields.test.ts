@@ -4,6 +4,8 @@ import { expectInvalid, validConfig } from "./config-template.test-helpers";
 
 describe("validateSubBoostTemplateConfig field validation", () => {
   it("rejects invalid dialer, module rule, scalar, and URL fields", () => {
+    expectInvalid({ proxyGroupOrder: "bad" as never }, "proxyGroupOrder 必须是数组");
+    expectInvalid({ lockedRuleKeys: [1 as never] }, "lockedRuleKeys 只能包含字符串");
     expectInvalid({ dialerProxyGroups: "bad" as never }, "dialerProxyGroups 必须是数组");
     expectInvalid({ dialerProxyGroups: [1 as never] }, "dialerProxyGroups 只能包含对象");
     expectInvalid(

@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   productApi: {} as Record<string, any>,
   store: {} as Record<string, any>,
   toast: vi.fn(),
+  confirm: vi.fn(),
   userStore: {} as Record<string, any>,
 }));
 
@@ -35,6 +36,7 @@ const stateMock = vi.hoisted(() => ({
   setters: [] as Array<ReturnType<typeof vi.fn>>,
 }));
 
+vi.mock("@subboost/ui/components/ui/confirm-dialog", () => ({ confirmDialog: mocks.confirm }));
 vi.mock("react", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react")>();
   return {
@@ -207,6 +209,7 @@ function openedPicker(source: "catalog" | "my", templates: unknown[], search = "
 describe("quick mode TemplatesSection", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.confirm.mockResolvedValue(true);
     vi.unstubAllGlobals();
     stateMock.runEffects = false;
     stateMock.cleanups = [];
@@ -241,10 +244,10 @@ describe("quick mode TemplatesSection", () => {
     vi.restoreAllMocks();
   });
 
-  it("selects built-in templates and opens the catalog", () => {
+  it("selects built-in templates and opens the catalog", async () => {
     const { setters } = renderSection();
 
-    mocks.captures.rawButtons.find((props: any) => props["aria-label"] === "选择 Standard 模板").onClick();
+    await mocks.captures.rawButtons.find((props: any) => props["aria-label"] === "选择 Standard 模板").onClick();
     expect(mocks.store.setTemplate).toHaveBeenCalledWith("standard");
     expect(mocks.interactions.templateSelected).toHaveBeenCalledWith({
       source: "builtin",
@@ -291,6 +294,20 @@ describe("quick mode TemplatesSection", () => {
     expect(pickerApplyButtons()).toHaveLength(1);
     mocks.captures.inputs[0].onChange({ target: { value: "raw" } });
     expect(result.setters[PICKER_SEARCH]).toHaveBeenCalledWith("raw");
+  });
+
+  it("leaves the editor and picker unchanged when replacing a draft is cancelled", async () => {
+    mocks.confirm.mockResolvedValue(false);
+    mocks.productApi.templates.loadTemplateDetail.mockResolvedValue({ kind: "config", config: { template: "full" } });
+    const { setters } = renderSection(openedPicker("my", catalogItems));
+    await mocks.captures.rawButtons.find((props: any) => props["aria-label"] === "选择 Standard 模板").onClick();
+    pickerApplyButtons()[0].onClick();
+    await flushPromises();
+    expect(mocks.confirm).toHaveBeenCalledTimes(2);
+    expect(mocks.store.setTemplate).not.toHaveBeenCalled();
+    expect(mocks.store.applyTemplateConfig).not.toHaveBeenCalled();
+    expect(mocks.store.setAppliedTemplateId).not.toHaveBeenCalled();
+    expect(setters[PICKER_SOURCE]).not.toHaveBeenCalled();
   });
 
   it("applies catalog config templates", async () => {

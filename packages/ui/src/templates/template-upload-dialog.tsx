@@ -77,7 +77,7 @@ export function TemplateUploadDialog({
             上传模板
           </DialogTitle>
           <DialogDescription>
-            推荐使用“配置模板”：仅保存生成策略（不包含节点），可被一键应用到配置器。
+            保存首页当前的分组、规则、基础与 DNS、中转和健康检查设置。不会修改已保存的订阅。
           </DialogDescription>
         </DialogHeader>
 
@@ -118,7 +118,9 @@ export function TemplateUploadDialog({
             </ChoiceGroup>
             {mode === "config" ? (
               <p className="text-xs text-fg-50">
-                将保存你当前的配置器设置（模板/分组/规则/DNS/自定义分流/中转等），不包含节点，可直接“使用”应用到配置器。
+                {asDefault || isPublic
+                  ? "公开模板会省略预设组的成员与筛选条件。发布前请检查自定义组、中转、DNS 和规则地址中的私密信息。"
+                  : "私有模板保留代理组顺序、成员筛选、规则顺序和锁定位置。不会复制节点连接参数和订阅源，换订阅后请核对节点名称与来源筛选。"}
               </p>
             ) : (
               <p className="text-xs text-fg-50">YAML 模板上传开发中。</p>

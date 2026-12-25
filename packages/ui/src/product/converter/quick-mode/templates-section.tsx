@@ -14,6 +14,7 @@ import { toast } from "@subboost/ui/components/ui/toaster";
 import { useProductApiAdapter, type QuickTemplateSummary } from "@subboost/ui/product/api-adapter";
 import { useProductInteractionAdapter } from "@subboost/ui/product/interactions";
 import { templates } from "./constants";
+import { confirmTemplateApply } from "@subboost/ui/templates/confirm-template-apply";
 
 type TemplatePickerSource = "catalog" | "my";
 
@@ -226,8 +227,10 @@ export function TemplatesSection({ templateUpload }: Props) {
       }
 
       if (tpl.kind === "config" && tpl.config && typeof tpl.config === "object") {
+        const config = tpl.config as SubBoostTemplateConfig;
+        if (!await confirmTemplateApply(tpl.name || "未命名模板", config)) return;
+        applyTemplateConfig(config);
         setAppliedTemplateId(id);
-        applyTemplateConfig(tpl.config as SubBoostTemplateConfig);
         setPickerSource(null);
         setPickerSearch("");
         interactions.templateApplied?.({
@@ -339,7 +342,8 @@ export function TemplatesSection({ templateUpload }: Props) {
                   aria-pressed={selectedTemplate === template.id}
                   aria-label={`选择 ${template.name} 模板`}
                   className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left"
-                  onClick={() => {
+                  onClick={async () => {
+                    if (!await confirmTemplateApply(template.name)) return;
                     setTemplate(template.id);
                     interactions.templateSelected?.({
                       source: "builtin",

@@ -152,8 +152,11 @@ export function createTemplateActions(
           builtinRuleEdits: nextBuiltinRuleEdits,
           moduleRuleEditWarningAccepted: false,
           customRules: nextCustomRules,
+          proxyGroupOrder: Array.isArray(config.proxyGroupOrder) ? config.proxyGroupOrder : state.proxyGroupOrder,
           ruleOrder: nextRuleOrder,
-          lockedRuleKeys: shouldRefreshRuleOrder ? [] : state.lockedRuleKeys,
+          lockedRuleKeys: Array.isArray(config.lockedRuleKeys)
+            ? config.lockedRuleKeys
+            : shouldRefreshRuleOrder ? [] : state.lockedRuleKeys,
           cnIpNoResolve:
             typeof config.cnIpNoResolve === "boolean" ? config.cnIpNoResolve : state.cnIpNoResolve,
           experimentalCnUseCnRuleSet:

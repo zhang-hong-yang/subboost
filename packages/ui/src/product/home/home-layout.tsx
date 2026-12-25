@@ -18,6 +18,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@subboost/ui/component
 import { QuickMode } from "@subboost/ui/product/converter/quick-mode";
 import { AdvancedMode } from "@subboost/ui/product/converter/advanced-mode";
 import { RowLocator, type RowTarget } from "@subboost/ui/product/converter/row-locator";
+import { ProjectDialog } from "./project-dialog";
 import { UnsavedPrompt } from "@subboost/ui/product/home/unsaved-prompt";
 import { VisualGraph } from "@subboost/ui/product/preview/visual-graph";
 import { NodeOutputPreview } from "@subboost/ui/product/preview/node-output-preview";
@@ -312,6 +313,7 @@ export function HomeLayout({
                     </>
                   )}
                 </Button>
+                <ProjectDialog disabled={configLoading || isLoadingEditingSubscription} />
                 {templateUpload && (
                   <Button
                     asChild

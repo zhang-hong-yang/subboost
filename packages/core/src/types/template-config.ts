@@ -32,7 +32,9 @@ export type SubBoostTemplateConfig = HealthCheckOptions & {
   customRuleSets: CustomRuleSet[];
   builtinRuleEdits?: BuiltinRuleEdits;
   customRules: CustomRule[];
+  proxyGroupOrder?: string[];
   ruleOrder?: string[];
+  lockedRuleKeys?: string[];
   cnIpNoResolve?: boolean;
   experimentalCnUseCnRuleSet?: boolean;
   dialerProxyGroups: DialerProxyGroup[];

@@ -107,7 +107,7 @@ function normalizeProxyGroupNameOverrides(value: unknown): Record<string, string
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-function normalizeListenerPorts(value: unknown): Record<string, number> | undefined {
+export function normalizeListenerPorts(value: unknown): Record<string, number> | undefined {
   if (!isRecord(value)) return undefined;
   const out: Record<string, number> = {};
   for (const [k, v] of Object.entries(value)) {
@@ -119,7 +119,7 @@ function normalizeListenerPorts(value: unknown): Record<string, number> | undefi
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-function normalizeGroupListeners(value: unknown): GroupListenerBinding[] {
+export function normalizeGroupListeners(value: unknown): GroupListenerBinding[] {
   if (!Array.isArray(value)) return [];
   const out: GroupListenerBinding[] = [];
   const usedIds = new Set<string>();

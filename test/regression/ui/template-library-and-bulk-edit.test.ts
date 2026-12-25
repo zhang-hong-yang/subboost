@@ -162,7 +162,7 @@ vi.mock("@subboost/ui/components/ui/tabs", () => ({
 vi.mock("@subboost/ui/components/ui/confirm-dialog", () => ({ confirmDialog: mocks.confirmDialog }));
 vi.mock("@subboost/ui/components/ui/toaster", () => ({ toast: mocks.toast }));
 vi.mock("@subboost/ui/store/user-store", () => ({ useUserStore: () => mocks.userStore }));
-vi.mock("@subboost/ui/store/config-store", () => ({ useConfigStore: () => mocks.configStore }));
+vi.mock("@subboost/ui/store/config-store", () => ({ useConfigStore: () => mocks.configStore, setConfigDraftUserScope: vi.fn() }));
 vi.mock("@subboost/core/templates/builtin", () => ({
   BUILTIN_TEMPLATE_IDS: {
     minimal: "builtin-minimal",

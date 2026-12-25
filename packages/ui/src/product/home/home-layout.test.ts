@@ -59,6 +59,7 @@ vi.mock("react", async (importOriginal) => {
   };
 });
 
+vi.mock("./project-dialog", () => ({ ProjectDialog: () => null }));
 vi.mock("next/link", () => ({
   default: (props: any) => {
     mocks.links.push(props);

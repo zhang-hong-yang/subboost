@@ -1,5 +1,5 @@
 import {
-  binaryTag, COLLECTION_STYLE, constructFromEvents, CORE_SCHEMA, defineMappingTag,
+  binaryTag, COLLECTION_STYLE, constructFromEvents, CORE_SCHEMA, defineMappingTag, dump,
   defineScalarTag, EVENT_ID, floatCoreTag, intCoreTag, legacyMapTag, mergeTag,
   NOT_RESOLVED, omapTag, pairsTag, parseEvents, timestampTag, YAMLException,
   type Event, type Schema,
@@ -74,6 +74,10 @@ function validateMappingKeys(content: string, events: Event[]): void {
       parents.push({ mapping: event.type === EVENT_ID.MAPPING, block: event.style === COLLECTION_STYLE.BLOCK, nextKey: true });
     }
   }
+}
+
+export function dumpMihomoYaml(settings: Record<string, unknown>) {
+  return dump(settings, { schema: MIHOMO_YAML_SCHEMA, lineWidth: -1 });
 }
 
 export function loadMihomoYaml(

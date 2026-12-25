@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   userStore: {} as Record<string, any>,
   configStore: {} as Record<string, any>,
   confirmDialog: vi.fn(),
+  scope: vi.fn(),
   toast: vi.fn(),
 }));
 
@@ -89,7 +90,7 @@ vi.mock("@subboost/ui/components/ui/tabs", () => ({
 vi.mock("@subboost/ui/components/ui/confirm-dialog", () => ({ confirmDialog: mocks.confirmDialog }));
 vi.mock("@subboost/ui/components/ui/toaster", () => ({ toast: mocks.toast }));
 vi.mock("@subboost/ui/store/user-store", () => ({ useUserStore: () => mocks.userStore }));
-vi.mock("@subboost/ui/store/config-store", () => ({ useConfigStore: () => mocks.configStore }));
+vi.mock("@subboost/ui/store/config-store", () => ({ useConfigStore: () => mocks.configStore, setConfigDraftUserScope: mocks.scope }));
 vi.mock("@subboost/core/templates/builtin", () => ({ builtinIdToType: (id: string) => (id === "builtin-minimal" ? "minimal" : null) }));
 vi.mock("@subboost/core/time/beijing", () => ({ formatDateInBeijing: (iso: string) => `fmt:${iso}` }));
 vi.mock("@subboost/ui/product/interactions", () => ({
@@ -275,6 +276,23 @@ describe("TemplateLibrarySurface", () => {
     expect(setters[12]).toHaveBeenCalledWith("config");
   });
 
+  it("explains the scope of both template types before changing the draft", async () => {
+    const adapter = createAdapter();
+    adapter.loadTemplateDetail.mockResolvedValueOnce({
+      kind: "config", config: { customProxyGroups: [{}], customRuleSets: [{}, {}], customRules: [] },
+    });
+    renderSurface(adapter, { 3: templates });
+    mocks.confirmDialog.mockResolvedValue(false);
+    await mocks.captures.cards[0].onApply();
+    await mocks.captures.cards[1].onApply();
+    expect(mocks.confirmDialog.mock.calls[0][0].description).toContain("清空自定义规则集");
+    expect(mocks.confirmDialog.mock.calls[1][0].description).toContain("2 个自定义规则集");
+    expect(mocks.configStore.setTemplate).not.toHaveBeenCalled();
+    expect(mocks.configStore.applyTemplateConfig).not.toHaveBeenCalled();
+    expect(mocks.configStore.setAppliedTemplateId).not.toHaveBeenCalled();
+    expect(mocks.router.push).not.toHaveBeenCalled();
+  });
+
   it("applies builtin, config, yaml, missing, and failing templates", async () => {
     const adapter = createAdapter();
     renderSurface(adapter, { 2: "catalog", 3: templates });
@@ -376,10 +394,24 @@ describe("TemplateLibrarySurface", () => {
     await mocks.captures.uploadDialog.onUpload();
     expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "upload failed", variant: "destructive" }));
 
+    mocks.configStore.proxyGroupOrder = ["module:auto", "module:select"];
+    mocks.configStore.lockedRuleKeys = ["custom-rule:sample"];
+    mocks.configStore.nodes = [{ password: "fixture" }];
+    mocks.configStore.sources = [{ content: "fixture" }];
     const noPublicAdapter = createAdapter({ allowPublicTemplates: false });
-    renderSurface(noPublicAdapter, { 6: true, 7: "Private", 9: true, 10: true });
+    const { setters } = renderSurface(noPublicAdapter, { 6: true, 7: "Private", 9: true, 10: true });
     await mocks.captures.uploadDialog.onUpload();
-    expect(noPublicAdapter.uploadTemplate).toHaveBeenCalledWith(expect.objectContaining({ isPublic: false }));
+    const saved = noPublicAdapter.uploadTemplate.mock.calls[0][0];
+    expect(saved.isPublic).toBe(false);
+    expect(saved).not.toHaveProperty("isOfficial");
+    expect(saved.config).toMatchObject({
+      proxyGroupOrder: mocks.configStore.proxyGroupOrder,
+      lockedRuleKeys: mocks.configStore.lockedRuleKeys,
+      proxyGroupAdvanced: mocks.configStore.proxyGroupAdvanced,
+    });
+    expect(saved.config).not.toHaveProperty("nodes");
+    expect(saved.config).not.toHaveProperty("sources");
+    expect(setters[2]).toHaveBeenCalledWith("my");
 
     const privateAdapter = createAdapter();
     renderSurface(privateAdapter, { 2: "my", 6: true, 7: "Private", 9: true, 10: false });
@@ -428,6 +460,7 @@ describe("TemplateLibrarySurface", () => {
     await flushPromises();
 
     expect(mocks.userStore.fetchUser).toHaveBeenCalled();
+    expect(mocks.scope).toHaveBeenCalledWith("user-1");
     expect(adapter.loadTemplates).toHaveBeenCalledWith("default");
     expect(setters[2]).toHaveBeenCalledWith("my");
     expect(mocks.router.replace).toHaveBeenCalledWith("/templates");

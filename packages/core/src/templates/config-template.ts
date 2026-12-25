@@ -43,7 +43,7 @@ const REMOVED_TEMPLATE_FIELDS = new Set([
   "filteredProxyGroups",
 ]);
 
-export function validateSubBoostTemplateConfig(value: unknown): ValidationResult {
+export function validateSubBoostTemplateConfig(value: unknown, purpose: "template" | "project" = "template"): ValidationResult {
   if (!isRecord(value)) return invalid("模板配置必须是对象");
   if (value.schema !== SUBBOOST_TEMPLATE_CONFIG_SCHEMA) {
     return invalid("模板配置 schema 无效");
@@ -56,12 +56,12 @@ export function validateSubBoostTemplateConfig(value: unknown): ValidationResult
 
   const enabledProxyGroups = parseModuleIdArray(value.enabledProxyGroups, "enabledProxyGroups", { required: true });
   if (!enabledProxyGroups.ok) return enabledProxyGroups;
-  if (enabledProxyGroups.value.length === 0) return invalid("至少需要一个代理组");
+  if (purpose === "template" && enabledProxyGroups.value.length === 0) return invalid("至少需要一个代理组");
 
   const hiddenProxyGroups = parseModuleIdArray(value.hiddenProxyGroups, "hiddenProxyGroups", { required: false });
   if (!hiddenProxyGroups.ok) return hiddenProxyGroups;
   const hiddenSet = new Set(hiddenProxyGroups.value);
-  if (enabledProxyGroups.value.every((id) => hiddenSet.has(id))) {
+  if (purpose === "template" && enabledProxyGroups.value.every((id) => hiddenSet.has(id))) {
     return invalid("至少需要一个可见代理组");
   }
 
@@ -85,6 +85,10 @@ export function validateSubBoostTemplateConfig(value: unknown): ValidationResult
   if (!dialerProxyGroups.ok) return dialerProxyGroups;
   const proxyGroupNameOverrides = parseStringRecord(value.proxyGroupNameOverrides, "proxyGroupNameOverrides");
   if (!proxyGroupNameOverrides.ok) return proxyGroupNameOverrides;
+  const proxyGroupOrder = parseOptionalStringArray(value.proxyGroupOrder, "proxyGroupOrder");
+  if (!proxyGroupOrder.ok) return proxyGroupOrder;
+  const lockedRuleKeys = parseOptionalStringArray(value.lockedRuleKeys, "lockedRuleKeys");
+  if (!lockedRuleKeys.ok) return lockedRuleKeys;
   const ruleOrder = parseOptionalStringArray(value.ruleOrder, "ruleOrder");
   if (!ruleOrder.ok) return ruleOrder;
 
@@ -141,7 +145,9 @@ export function validateSubBoostTemplateConfig(value: unknown): ValidationResult
       customRuleSets: ruleModel.customRuleSets,
       builtinRuleEdits: ruleModel.builtinRuleEdits,
       customRules: customRules.value,
+      proxyGroupOrder: proxyGroupOrder.value,
       ruleOrder: normalizedRuleOrder,
+      lockedRuleKeys: lockedRuleKeys.value,
       ...(cnIpNoResolve.value !== undefined ? { cnIpNoResolve: cnIpNoResolve.value } : {}),
       ...(experimentalCnUseCnRuleSet.value !== undefined
         ? { experimentalCnUseCnRuleSet: experimentalCnUseCnRuleSet.value }

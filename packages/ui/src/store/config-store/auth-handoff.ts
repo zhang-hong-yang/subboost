@@ -51,7 +51,7 @@ function validSourceType(value: unknown): value is SourceType {
   return value === "url" || value === "yaml" || value === "nodes";
 }
 
-function sourceArray(value: unknown): SubscriptionSource[] | undefined {
+export function sourceArray(value: unknown, includeUsage = true): SubscriptionSource[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const sources: SubscriptionSource[] = [];
   for (const item of value) {
@@ -59,7 +59,7 @@ function sourceArray(value: unknown): SubscriptionSource[] | undefined {
     if (typeof item.id !== "string" || !validSourceType(item.type) || typeof item.content !== "string") {
       return undefined;
     }
-    const subscriptionUserInfo = recordObject(item.subscriptionUserInfo);
+    const subscriptionUserInfo = includeUsage && recordObject(item.subscriptionUserInfo);
     sources.push({
       id: item.id,
       type: item.type,

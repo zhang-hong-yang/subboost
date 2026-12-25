@@ -9,8 +9,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@subboost/ui/component
 import { confirmDialog } from "@subboost/ui/components/ui/confirm-dialog";
 import { toast } from "@subboost/ui/components/ui/toaster";
 import { useUserStore } from "@subboost/ui/store/user-store";
-import { useConfigStore, type SubBoostTemplateConfig } from "@subboost/ui/store/config-store";
+import { setConfigDraftUserScope, useConfigStore, type SubBoostTemplateConfig } from "@subboost/ui/store/config-store";
 import { normalizeHealthCheckOptions } from "@subboost/core/config/health-check";
+import { normalizeProxyGroupAdvancedConfig } from "@subboost/core/proxy-group-advanced";
+import { confirmTemplateApply } from "./confirm-template-apply";
 import { builtinIdToType } from "@subboost/core/templates/builtin";
 import { formatDateInBeijing } from "@subboost/core/time/beijing";
 import {
@@ -86,7 +88,9 @@ function TemplateLibraryInner({ adapter }: Props) {
     customRuleSets,
     builtinRuleEdits,
     customRules,
+    proxyGroupOrder,
     ruleOrder,
+    lockedRuleKeys,
     dialerProxyGroups,
     proxyGroupNameOverrides,
     dnsYaml,
@@ -126,6 +130,11 @@ function TemplateLibraryInner({ adapter }: Props) {
   React.useEffect(() => {
     void fetchUser();
   }, [fetchUser]);
+
+  // 直接打开模板库时也要先切换草稿，否则回到首页会丢掉刚套用的模板。
+  React.useEffect(() => {
+    setConfigDraftUserScope(user?.id);
+  }, [user?.id]);
 
   const canUpload = Boolean(user && adapter.allowUpload !== false && adapter.uploadTemplate);
   const allowPublicTemplates = adapter.allowPublicTemplates !== false;
@@ -171,9 +180,10 @@ function TemplateLibraryInner({ adapter }: Props) {
     void loadTemplates(activeTab);
   }, [activeTab, adapter, user, loadTemplates]);
 
-  const handleApplyTemplate = async (templateId: string) => {
+  const handleApplyTemplate = async (templateId: string, name: string) => {
     const builtinType = builtinIdToType(templateId);
     if (builtinType) {
+      if (!await confirmTemplateApply(name)) return;
       setTemplate(builtinType);
       interactions?.templateSelected?.({
         source: "builtin",
@@ -197,8 +207,10 @@ function TemplateLibraryInner({ adapter }: Props) {
       }
 
       if (tpl.kind === "config" && tpl.config && typeof tpl.config === "object") {
+        const config = tpl.config as SubBoostTemplateConfig;
+        if (!await confirmTemplateApply(name, config)) return;
+        applyTemplateConfig(config);
         setAppliedTemplateId(templateId);
-        applyTemplateConfig(tpl.config as SubBoostTemplateConfig);
         interactions?.templateApplied?.({
           source: getInteractionTemplateSource(activeTab),
           kind: "config",
@@ -298,6 +310,7 @@ function TemplateLibraryInner({ adapter }: Props) {
       return;
     }
 
+    const isPublic = allowPublicTemplates && (uploadAsDefault || uploadIsPublic);
     setIsUploading(true);
     try {
       await adapter.uploadTemplate({
@@ -308,11 +321,13 @@ function TemplateLibraryInner({ adapter }: Props) {
           template,
           enabledProxyGroups,
           hiddenProxyGroups,
-          // 仅分享组策略和健康检查参数，排除节点、来源及本地筛选条件。
+          // 公开模板沿用预设组白名单，避免公开本地成员与筛选条件。
           proxyGroupAdvanced: Object.fromEntries(
             Object.entries(proxyGroupAdvanced ?? {}).map(([id, group]) => [
               id,
-              { groupType: group.groupType, strategy: group.strategy, ...normalizeHealthCheckOptions(group) },
+              isPublic
+                ? { groupType: group.groupType, strategy: group.strategy, ...normalizeHealthCheckOptions(group) }
+                : normalizeProxyGroupAdvancedConfig(group),
             ])
           ),
           proxyGroupAdvancedModeEnabled,
@@ -320,7 +335,9 @@ function TemplateLibraryInner({ adapter }: Props) {
           customRuleSets,
           builtinRuleEdits,
           customRules,
+          proxyGroupOrder,
           ruleOrder,
+          lockedRuleKeys,
           dialerProxyGroups,
           proxyGroupNameOverrides,
           dnsYaml,
@@ -337,18 +354,17 @@ function TemplateLibraryInner({ adapter }: Props) {
           cnIpNoResolve,
           experimentalCnUseCnRuleSet,
         } satisfies SubBoostTemplateConfig,
-        isPublic: allowPublicTemplates ? (uploadAsDefault ? true : uploadIsPublic) : false,
-        ...(uploadAsDefault ? { isOfficial: true } : {}),
+        isPublic,
+        ...(isPublic && uploadAsDefault ? { isOfficial: true } : {}),
       });
 
       toast({ title: "模板上传成功！", variant: "success" });
       setUploadDialog(false);
-      if (uploadAsDefault) {
-        setActiveTab("default");
-        await loadTemplates("default");
-      } else {
-        await loadTemplates(activeTab);
-      }
+      const destination = isPublic && uploadAsDefault ? "default" : adapter.enabledTabs?.my === false ? activeTab : "my";
+      setSearchQuery("");
+      setSelectedTag(null);
+      if (activeTab === destination) await loadTemplates(destination);
+      else setActiveTab(destination);
     } catch (error) {
       toast({ title: error instanceof Error ? error.message : "上传失败", variant: "destructive" });
     } finally {
@@ -364,7 +380,7 @@ function TemplateLibraryInner({ adapter }: Props) {
 
   return (
     <div className="container mx-auto px-4 py-8">
-      <div className="flex items-center justify-between mb-8">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
           <h1 className="text-2xl font-bold mb-1">模板库</h1>
           <p className="text-fg-50">{enabledTabLabelText}</p>
@@ -375,6 +391,11 @@ function TemplateLibraryInner({ adapter }: Props) {
             上传模板
           </Button>
         )}
+      </div>
+
+      <div className="mb-6 space-y-1 border-l-2 border-indigo-400/60 pl-3 text-sm leading-6 text-fg-70">
+        {canUpload && <p>在首页调好分组和规则后，点「上传模板」保存当前配置。下次到「我的模板」点「使用」。</p>}
+        <p>套用模板会修改首页草稿，保留当前节点和订阅源。确认后可在首页检查结果，再决定是否保存订阅。</p>
       </div>
 
       <div className="flex flex-col md:flex-row gap-4 mb-6">
@@ -425,7 +446,7 @@ function TemplateLibraryInner({ adapter }: Props) {
                     engagementActionLabel={adapter.labels?.engagementAction}
                     engagementLoginRequiredLabel={adapter.labels?.engagementLoginRequired}
                     onEngage={() => void handleEngagement(item.id)}
-                    onApply={() => void handleApplyTemplate(item.id)}
+                    onApply={() => handleApplyTemplate(item.id, item.name)}
                     onDelete={() => void handleDeleteTemplate(item.id)}
                     isLoggedIn={!!user}
                     isApplying={applyingId === item.id}
@@ -444,7 +465,7 @@ function TemplateLibraryInner({ adapter }: Props) {
         <TemplateUploadDialog
           open={uploadDialog}
           onOpenChange={setUploadDialog}
-          userIsAdmin={Boolean(user?.isAdmin)}
+          userIsAdmin={allowPublicTemplates && Boolean(user?.isAdmin)}
           name={uploadName}
           onNameChange={setUploadName}
           description={uploadDescription}
