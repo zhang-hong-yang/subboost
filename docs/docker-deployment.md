@@ -37,21 +37,79 @@ docker compose version
 
 [CI 工作流](../.github/workflows/ci.yml)在 GitHub fork 的 `main` 收到推送或手动运行 CI 时，先执行现有检查，再发布 Linux AMD64 和 ARM64 镜像。拉取请求只运行检查。首次使用时在 fork 的 Actions 页面启用工作流，确认仓库允许写入 Packages。发布作业使用 GitHub 提供的令牌。
 
-镜像名为小写的 `ghcr.io/<账户>/<仓库>`，标签为 `latest` 和 `sha-<完整提交 SHA>`。确认 CI 中的 `publish-fork-image` 成功后再拉取。服务器需要本仓库的 `scripts/docker-*.sh` 和 `local/docker-compose.image.yml`，保持目录结构即可。第一次部署先执行 `./scripts/docker-deploy.sh init`，然后编辑 `.env.docker`，例如这个 fork 对应的镜像为
+镜像名为小写的 `ghcr.io/<账户>/<仓库>`，标签为 `latest` 和 `sha-<完整提交 SHA>`。确认 CI 中的 `publish-fork-image` 成功后再拉取。服务器需要本仓库的 `scripts/docker-*.sh`、`scripts/subboost.sh` 和 `local/docker-compose.image.yml`，保持目录结构即可。新部署可以直接指定仓库生成 GHCR 配置。已有部署保留环境文件和密钥，直接使用 `subboost update`。
 
-```dotenv
-SUBBOOST_IMAGE=ghcr.io/zhang-hong-yang/subboost:latest
+```bash
+# 仅在新部署中运行。使用其他 fork 时替换账户和仓库名
+SUBBOOST_FORK=zhang-hong-yang/subboost ./scripts/docker-deploy.sh init
+# 核对 .env.docker 中的 APP_URL 和监听地址后启动
+./scripts/docker-deploy.sh pull
 ```
+
+本例生成 `SUBBOOST_IMAGE=ghcr.io/zhang-hong-yang/subboost:latest`。CI 和离线导出使用同一个 Dockerfile。CI 发布 AMD64 和 ARM64，离线包只包含构建时选择的平台。两个渠道均使用提交号和 GitHub 仓库标签标识版本。
+
+GitHub 个人账户首次发布的包默认私有。要允许服务器免登录拉取，包所有者可以在 GitHub 的 [Packages 设置](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)中将该包改为 Public。公开后所有人都能下载，且不可改回私有。
 
 私有镜像按 [GitHub 容器仓库说明](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)登录，使用具有读取包权限的凭据。凭据交给 Docker 保管，无需写入 SubBoost 环境文件。
 
 ```bash
 # 仅私有镜像需要这一步，按提示输入凭据
 docker login ghcr.io
-./scripts/docker-deploy.sh pull
 ```
 
 `pull` 先拉取配置中的应用镜像，成功后执行部署。镜像发布不会自动重启服务器。生产环境建议记录可回退的完整提交标签。
+
+## 使用 fork 管理命令
+
+[管理脚本](../scripts/subboost.sh)调用同一套 Compose 和备份脚本，适用于已经启动的 fork。准备 Linux 的 `flock` 和 `realpath`。服务器上保留仓库目录结构，至少需要 `scripts/subboost.sh`、`scripts/docker-{compose,deploy,backup}.sh`、`local/docker-compose.image.yml` 和部署对应的环境文件。脚本可从任意工作目录调用。
+
+```bash
+./scripts/subboost.sh doctor
+# 可选。已有同名命令时先检查原安装，或将链接名改为 subboost-fork
+sudo ln -s "$PWD/scripts/subboost.sh" /usr/local/bin/subboost
+subboost
+```
+
+| 命令 | 行为 |
+| --- | --- |
+| `subboost` | 打开中文菜单 |
+| `subboost status` | 显示安装目录、容器、镜像和端口 |
+| `subboost doctor` | 检查 Compose 配置、三个容器及应用的数据库就绪接口 |
+| `subboost logs [app\|db\|cron]` | 跟踪日志，按 Ctrl+C 退出。分享前请脱敏 |
+| `subboost backup` | 生成并验证数据库和密钥备份 |
+| `subboost restart` | 保留数据库运行，重启应用及定时任务 |
+| `subboost stop` / `subboost up` | 停止或启动整套服务，保留数据卷 |
+| `subboost update` | 只从当前 fork 的 GHCR 拉取 `latest`，验证后使用提交标签 |
+| `subboost update 文件路径` | 从可信的 Docker 离线包更新应用，无需 GHCR |
+
+管理脚本默认从运行镜像的 `org.opencontainers.image.source` 读取 GitHub 仓库名。如果本地构建的镜像没有来源标签，或 GitHub 账户改名，请在部署环境文件中写入 `SUBBOOST_FORK=账户/仓库`。保持 `SUBBOOST_IMAGE=镜像名:标签` 独占一行且不加引号。管理命令忽略终端中的 `SUBBOOST_IMAGE`，拒绝使用上游官方仓库作为更新源。镜像更新保留原有 Compose 文件、网桥与管理脚本。原版安装器和网页的官方更新通道不用于 fork 更新。
+
+### 从 WSL 导出并在服务器更新
+
+```bash
+# 在已提交代码的 Git 工作区运行，origin 指向自己的 GitHub fork
+./scripts/docker-build.sh --export
+```
+
+构建只包含 Git 的 `HEAD`，使用本机 Docker 的默认目标平台。输出为 `data/images/subboost-<12 位提交号>.tar.gz` 和终端显示的 SHA-256 校验值。上传压缩包到同架构服务器，确认校验值与构建端一致。服务器需要 GNU tar 与 Python 3 读取离线包清单。镜像标签只能用来防止选错包，请只加载自己信任的文件。
+
+```bash
+sha256sum /路径/镜像.tar.gz
+subboost update /路径/镜像.tar.gz
+subboost doctor
+```
+
+更新先核对仓库、提交号和平台，镜像未变时跳过重启。通过备份校验后才会暂停定时任务并切换应用，期间会短暂中断访问。新应用就绪后才写入新的镜像名。若启动失败且 Prisma 迁移记录保持不变，会尝试恢复旧镜像。若迁移记录变化或无法读取，会停下应用和定时任务并保留数据库，请先查阅日志并按下文恢复到独立项目，避免直接启动旧版写入新库。
+
+### 直接运行 Docker Compose
+
+仓库默认使用 Compose 自动创建的网络。无需为普通服务器指定网桥名。有现成的 `compose.yaml` 和 `.env` 时，进入部署目录即可使用 `docker compose ps` 和 `docker compose up -d`。若主机防火墙只放行特定网桥，可以在该服务器自己的 Compose 文件中引用已获准的外部网络。保持旧项目停止，避免两套数据库同名。
+
+源码目录也可以直接调用 Compose。以下示例使用默认项目名和环境文件，自定义部署需保持原项目名和文件路径一致。
+
+```bash
+docker compose -p subboost-fork --env-file .env.docker -f local/docker-compose.image.yml up -d
+```
 
 ## 更新与日常操作
 

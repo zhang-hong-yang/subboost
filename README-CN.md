@@ -34,7 +34,7 @@
 
 ## 使用和部署
 
-- [本分支 Docker 部署指南](./docs/docker-deployment.md) · 源码构建、GHCR 镜像、更新、备份与恢复
+- [本分支 Docker 部署指南](./docs/docker-deployment.md) · [fork 管理命令](./docs/docker-deployment.md#使用-fork-管理命令)、离线更新、GHCR 镜像、备份与恢复
 - 在线入口：[无需部署 - 直接使用的公益服务](https://subboost.org)
 - 部署文档：[一键部署 - 拉取镜像构建，速度快配置要求低](https://docs.subboost.org/deploy/one-click)
 - 部署文档：[高级部署 - 编译源码构建，速度慢配置要求高](https://docs.subboost.org/deploy/advanced)
