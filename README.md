@@ -34,6 +34,7 @@
 
 ## Usage & Deployment
 
+- [Docker deployment for this fork](./docs/docker-deployment.md) (Chinese) · Build from source, use GHCR, update, back up and restore
 - Online entry: [No deployment required - direct access to the public service](https://subboost.org)
 - Deployment docs: [One-click deployment - pulls an image to build, faster with lower requirements](https://docs.subboost.org/deploy/one-click)
 - Deployment docs: [Advanced deployment - compiles from source, slower with higher requirements](https://docs.subboost.org/deploy/advanced)
